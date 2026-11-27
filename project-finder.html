@@ -133,6 +133,9 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 .s-cancelled { color: var(--stop); background: var(--stop-soft); }
 .s-cancelled::before { content: "×"; width: auto; height: auto; background: none; font-size: 13px; line-height: 1; }
 .subtag { font-size: 11.5px; color: var(--wait); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.subtag.donetag { color: var(--ok); }
+.subtag.duetag { color: var(--run); }
+.subtag.overdue { color: var(--stop); font-weight: 600; }
 .datetag { font-family: var(--f-mono); font-size: 11.5px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line-2); border-radius: 3px; padding: 0 5px; white-space: nowrap; }
 .newtag { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
 
@@ -301,7 +304,7 @@ button.stat:hover { border-color: var(--ink-3); }
         <option value="">Any time</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="ytd">This year</option><option value="none">No dates</option>
       </select></label>
       <label>Sort<select id="fSort">
-        <option value="doc">File order</option><option value="recent">Latest activity</option><option value="az">A to Z</option><option value="entries">Most entries</option>
+        <option value="doc">File order</option><option value="recent">Latest activity</option><option value="az">A to Z</option><option value="entries">Most entries</option><option value="due">Completion date</option>
       </select></label>
     </div>
     <div class="count"><span id="count"></span><span><button class="btn ghost" id="showAll" type="button">List all projects</button><button class="btn ghost" id="resetFilters" type="button" hidden>Reset filters</button></span></div>
@@ -538,7 +541,7 @@ const S = {
   selected: null, showAllLog: true,
   ai: { busy: false },
   chat: { scope: "all", turns: [], busy: false, ctl: null },
-  ui: { cancelFor: null, cancelDraft: "", updDraft: {}, confirmDel: null, saving: false },
+  ui: { cancelFor: null, cancelDraft: "", completeFor: null, completeDraft: "", dateDraft: {}, updDraft: {}, confirmDel: null, saving: false },
 };
 let db = null, user = null, sample = null, downloads = null;
 
@@ -563,12 +566,29 @@ function derive() {
   if (S.selected && !S.byId.has(S.selected) && S.lib) S.selected = null;
 }
 function briefFor(p) { const b = S.briefs[p.id]; return b ? { ...b, stale: b.hash !== p.fullHash } : null; }
+const okDate = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+/** The status shown for a project. `date` is the completion date (Completed) or target completion date (In progress). */
 function officialFor(p) {
   const st = S.statuses[p.id];
-  if (st && STATES.some(s => s.key === st.state)) return { state: st.state, reason: str(st.reason, 1000), by: st.by || null, at: st.at || null, manual: true };
+  if (st && STATES.some(s => s.key === st.state)) return { state: st.state, reason: str(st.reason, 1000), date: st.state === "cancelled" ? "" : okDate(st.completionDate), by: st.by || null, at: st.at || null, manual: true };
   const b = briefFor(p);
-  if (b) { const k = briefState(b.status); return { state: k, reason: k === "cancelled" ? str(b.cancelReason || b.summary, 1000) : "", manual: false, fromClaude: true }; }
-  return { state: "progress", reason: "", manual: false };
+  if (b) { const k = briefState(b.status); return { state: k, reason: k === "cancelled" ? str(b.cancelReason || b.summary, 1000) : "", date: "", manual: false, fromClaude: true }; }
+  return { state: "progress", reason: "", date: "", manual: false };
+}
+function dateInfo(off) {
+  if (!off.date) return null;
+  if (off.state === "complete") return { text: `Completed ${fmtDate(off.date)}`, cls: "donetag" };
+  if (off.state === "progress") return off.date < localISO() ? { text: `Overdue, due ${fmtDate(off.date)}`, cls: "overdue" } : { text: `Due ${fmtDate(off.date)}`, cls: "duetag" };
+  return null;
+}
+const dateTag = (off) => { const i = dateInfo(off); return i ? el("span", { class: "subtag " + i.cls, text: i.text }) : null; };
+/** One line describing the status, for copied text and for Claude. */
+function statusSentence(off) {
+  let t = stateLabel(off.state);
+  if (off.state === "complete" && off.date) t += ` (completed ${fmtDate(off.date)})`;
+  if (off.state === "progress" && off.date) t += ` (target completion ${fmtDate(off.date)}${off.date < localISO() ? ", overdue" : ""})`;
+  if (off.state === "cancelled") t += `. Reason: ${off.reason || "not recorded"}`;
+  return t;
 }
 function changesFor(id) { const u = S.lib?.changes?.updated?.[id]; return Array.isArray(u) ? new Set(u) : null; }
 function isAdded(id) { return !!S.lib?.changes?.added?.includes(id); }
@@ -622,6 +642,7 @@ function results() {
     if (terms.length && s === "doc" && b.score !== a.score) return b.score - a.score;
     if (s === "recent") return (b.p.lastDate || "").localeCompare(a.p.lastDate || "") || a.p.order - b.p.order;
     if (s === "az") return a.p.title.localeCompare(b.p.title);
+    if (s === "due") { const da = a.off.date, dz = b.off.date; if (!!da !== !!dz) return da ? -1 : 1; return (da || "").localeCompare(dz || "") || a.p.order - b.p.order; }
     if (s === "entries") return (b.p.entries.length + b.p.app.length) - (a.p.entries.length + a.p.app.length);
     return a.p.order - b.p.order;
   });
@@ -696,7 +717,7 @@ function renderList() {
     const { p, b, off, hits } = r;
     const detail = off.state === "progress" && b ? briefDetail(b.status) : "";
     const nNew = changesFor(p.id)?.size || 0;
-    const meta = el("span", { class: "meta" }, stateEl(off.state), detail ? el("span", { class: "subtag", text: detail }) : null,
+    const meta = el("span", { class: "meta" }, stateEl(off.state), dateTag(off), detail ? el("span", { class: "subtag", text: detail }) : null,
       p.lastDate ? el("span", { class: "datetag", text: fmtDate(p.lastDate) }) : null,
       el("span", { text: `${p.entries.length + p.app.length} entr${p.entries.length + p.app.length === 1 ? "y" : "ies"}` }),
       terms.length && hits.length ? el("span", { text: `${hits.length} match${hits.length > 1 ? "es" : ""}` }) : null,
@@ -712,7 +733,7 @@ function renderList() {
 }
 
 function select(id, opts = {}) {
-  if (S.selected !== id) { S.ui.cancelFor = null; S.ui.confirmDel = null; }
+  if (S.selected !== id) { S.ui.cancelFor = null; S.ui.completeFor = null; S.ui.confirmDel = null; }
   S.selected = id;
   try { history.replaceState(null, "", id ? "#p-" + id : location.pathname + location.search); } catch {}
   $("bench").classList.toggle("show-detail", !!id);
@@ -730,6 +751,8 @@ function renderDetail() {
   // Keep typed drafts when re-rendering.
   const ta = $("updText"); if (ta?.dataset.pid) S.ui.updDraft[ta.dataset.pid] = { t: ta.value, date: $("updDate")?.value };
   const cr = $("cancelReason"); if (cr) S.ui.cancelDraft = cr.value;
+  const cd = $("complDate"); if (cd?.dataset.pid) S.ui.dateDraft[cd.dataset.pid] = cd.value;
+  const md = $("completeDate"); if (md) S.ui.completeDraft = md.value;
   const focusId = document.activeElement?.id;
   d.replaceChildren();
   const p = S.selected && S.byId.get(S.selected);
@@ -740,7 +763,7 @@ function renderDetail() {
   const newSet = changesFor(p.id);
   d.append(el("button", { class: "btn back", type: "button", text: "← All projects", onclick: () => select(null) }));
   d.append(el("h2", null, hlText(p.title, terms)));
-  d.append(el("div", { class: "dmeta" }, stateEl(off.state),
+  d.append(el("div", { class: "dmeta" }, stateEl(off.state), dateTag(off),
     off.state === "progress" && b && briefDetail(b.status) ? el("span", { class: "subtag", text: briefDetail(b.status) }) : null,
     p.lastDate ? el("span", null, "Latest update ", el("span", { class: "datetag", text: fmtDate(p.lastDate) })) : el("span", { text: "No dates in log" }),
     el("span", { text: `${p.entries.length + p.app.length} log entries` }),
@@ -818,13 +841,18 @@ function statusBox(p, off) {
   const box = el("section", { class: "statusbox st-" + off.state, "aria-label": "Project status" });
   const canSet = S.canWrite && !S.ui.saving;
   const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": "Status" });
+  const openForm = (which) => { S.ui.cancelFor = which === "cancel" ? p.id : null; S.ui.completeFor = which === "complete" ? p.id : null; };
   for (const s of STATES) {
     seg.append(el("button", { class: "k-" + s.key, type: "button", role: "radio", "aria-checked": String(off.state === s.key), disabled: canSet ? null : true,
       onclick: () => {
-        if (s.key === "cancelled") { S.ui.cancelFor = p.id; S.ui.cancelDraft = off.state === "cancelled" ? off.reason : ""; renderDetail(); setTimeout(() => $("cancelReason")?.focus(), 0); return; }
-        S.ui.cancelFor = null;
-        if (off.manual && off.state === s.key) return;
-        setStatus(p, s.key, "");
+        if (s.key === "cancelled") { openForm("cancel"); S.ui.cancelDraft = off.state === "cancelled" ? off.reason : ""; renderDetail(); setTimeout(() => $("cancelReason")?.focus(), 0); return; }
+        if (s.key === "complete") {
+          if (off.manual && off.state === "complete") { openForm(null); renderDetail(); return; }
+          openForm("complete"); S.ui.completeDraft = localISO(); renderDetail(); setTimeout(() => $("completeDate")?.focus(), 0); return;
+        }
+        openForm(null);
+        if (off.manual && off.state === "progress") { renderDetail(); return; }
+        setStatus(p, "progress", "", "");
       } }, s.key === "complete" ? "✓ " : s.key === "cancelled" ? "× " : "", s.label));
   }
   box.append(el("div", { class: "eyebrow", text: "Status" }), seg);
@@ -835,21 +863,61 @@ function statusBox(p, off) {
   if (!S.canWrite) who += " You need edit access to change it.";
   box.append(el("p", { class: "note", style: "margin:0", text: who }));
 
-  if (S.ui.cancelFor === p.id) {
+  if (S.ui.completeFor === p.id) {
+    const inp = el("input", { id: "completeDate", type: "date", value: S.ui.completeDraft || localISO(), max: localISO() });
+    const err = el("p", { class: "err", hidden: true, text: "Pick the date the project was completed." });
+    box.append(el("form", { style: "display:flex;flex-direction:column;gap:8px", onsubmit: (e) => {
+      e.preventDefault();
+      if (!okDate(inp.value) || inp.value > localISO()) { err.hidden = false; inp.focus(); return; }
+      setStatus(p, "complete", "", inp.value);
+    } }, el("div", { class: "formrow" }, el("label", { class: "field date", for: "completeDate" }, "Completion date", inp),
+        el("button", { class: "btn primary", type: "submit", text: "Mark as completed" }),
+        el("button", { class: "btn ghost", type: "button", text: "Never mind", onclick: () => { S.ui.completeFor = null; renderDetail(); } })), err));
+  } else if (S.ui.cancelFor === p.id) {
     const ta = el("textarea", { id: "cancelReason", maxlength: "1000", placeholder: "For example: Funding was denied for this year." });
     ta.value = S.ui.cancelDraft || "";
     const err = el("p", { class: "err", hidden: true, text: "Enter a reason so the team knows why it was cancelled." });
     box.append(el("form", { style: "display:flex;flex-direction:column;gap:8px", onsubmit: (e) => {
       e.preventDefault(); const r = ta.value.trim();
       if (!r) { err.hidden = false; ta.focus(); return; }
-      setStatus(p, "cancelled", r);
+      setStatus(p, "cancelled", r, "");
     } }, el("label", { class: "field", for: "cancelReason" }, "Why is this project cancelled?", ta), err,
       el("div", { class: "formrow" }, el("button", { class: "btn danger", type: "submit", text: off.state === "cancelled" ? "Save reason" : "Mark as cancelled" }),
         el("button", { class: "btn ghost", type: "button", text: "Never mind", onclick: () => { S.ui.cancelFor = null; renderDetail(); } }))));
   } else if (off.state === "cancelled") {
     box.append(el("div", { class: "reason" }, el("div", { class: "lbl", text: "Why it was cancelled" }), el("p", { text: off.reason || "No reason recorded." })));
+  } else {
+    box.append(dateRow(p, off));
   }
   return box;
+}
+
+/** Completion date (Completed) or target completion date (In progress), editable in place. */
+function dateRow(p, off) {
+  const isDone = off.state === "complete";
+  const label = isDone ? "Completed on" : "Target completion date";
+  if (!S.canWrite) {
+    return el("p", { style: "margin:0" }, `${label}: `, off.date ? el("strong", { text: fmtDate(off.date) }) : "not set", " ", isDone ? null : dateTag(off));
+  }
+  const draft = S.ui.dateDraft[p.id];
+  const start = draft ?? (off.date || (isDone && p.lastDate && p.lastDate <= localISO() ? p.lastDate : ""));
+  const inp = el("input", { id: "complDate", "data-pid": p.id, type: "date", value: start, max: isDone ? localISO() : null });
+  const err = el("p", { class: "err", hidden: true });
+  const form = el("form", { class: "formrow", onsubmit: (e) => {
+    e.preventDefault();
+    const v = inp.value;
+    if (!okDate(v)) { err.hidden = false; err.textContent = "Pick a date first."; inp.focus(); return; }
+    if (isDone && v > localISO()) { err.hidden = false; err.textContent = "A completion date can't be in the future."; inp.focus(); return; }
+    if (off.manual && v === off.date) return;
+    setCompletionDate(p, off, v);
+  } }, el("label", { class: "field date", for: "complDate" }, label, inp),
+    el("button", { class: "btn", type: "submit", text: off.date ? "Change date" : "Save date", disabled: S.ui.saving || null }),
+    !isDone && off.date ? el("button", { class: "btn ghost", type: "button", text: "Clear date", disabled: S.ui.saving || null, onclick: () => setCompletionDate(p, off, "") }) : null);
+  const wrap = el("div", { style: "display:flex;flex-direction:column;gap:6px" }, form, err);
+  if (isDone && !off.date) wrap.append(el("p", { class: "note", style: "margin:0", text: start ? "No completion date set yet. The last date in the log is filled in; save it or pick another." : "No completion date set yet." }));
+  else if (!isDone && off.date && off.date < localISO()) wrap.append(el("p", { class: "err", text: `This project is past its target date of ${fmtDate(off.date)}.` }));
+  else if (!isDone && !off.date) wrap.append(el("p", { class: "note", style: "margin:0", text: "Optional. Set the date this project should be finished by." }));
+  return wrap;
 }
 
 function addUpdateForm(p) {
@@ -904,20 +972,42 @@ async function deleteUpdate(u) {
   S.appUpdates = S.appUpdates.filter(x => x.id !== u.id);
   derive(); renderAll(); toast("Update deleted");
 }
-async function setStatus(p, state, reason) {
-  const rec = { state, reason: state === "cancelled" ? reason.slice(0, 1000) : "", by: S.myId || null, at: new Date().toISOString() };
+async function setStatus(p, state, reason, date) {
+  const completionDate = state === "cancelled" ? "" : state === "complete" ? (okDate(date) || localISO()) : okDate(date);
+  const rec = { state, reason: state === "cancelled" ? reason.slice(0, 1000) : "", completionDate, by: S.myId || null, at: new Date().toISOString() };
   S.ui.saving = true; renderDetail();
   try {
     if (S.mode === "shared" && db) await db.doc("status/" + p.id).set(rec);
     S.statuses = { ...S.statuses, [p.id]: rec };
-    S.ui.cancelFor = null; S.ui.cancelDraft = "";
+    S.ui.cancelFor = null; S.ui.cancelDraft = ""; S.ui.completeFor = null; delete S.ui.dateDraft[p.id];
     toast(`Marked as ${stateLabel(state)}`);
   } catch (e) {
     if (e?.code === "invalid_argument") S.canWrite = false;
+    S.ui.saving = false; renderDetail();
     toast("The status couldn't be saved."); return;
   } finally { S.ui.saving = false; }
   // Record the change in the project's log too.
-  await addUpdate(p, state === "cancelled" ? `Status set to Cancelled. Reason: ${rec.reason}` : `Status set to ${stateLabel(state)}.`, localISO(), "status");
+  const msg = state === "cancelled" ? `Status set to Cancelled. Reason: ${rec.reason}`
+    : state === "complete" ? `Status set to Completed (completed ${fmtDate(completionDate)}).` : "Status set to In progress.";
+  await addUpdate(p, msg, state === "complete" ? completionDate : localISO(), "status");
+  renderAll();
+}
+async function setCompletionDate(p, off, iso) {
+  const rec = { state: off.state, reason: off.state === "cancelled" ? off.reason : "", completionDate: iso, by: S.myId || null, at: new Date().toISOString() };
+  S.ui.saving = true; renderDetail();
+  try {
+    if (S.mode === "shared" && db) await db.doc("status/" + p.id).set(rec);
+    S.statuses = { ...S.statuses, [p.id]: rec };
+    delete S.ui.dateDraft[p.id];
+    toast(iso ? "Date saved" : "Date cleared");
+  } catch (e) {
+    if (e?.code === "invalid_argument") S.canWrite = false;
+    S.ui.saving = false; renderDetail();
+    toast("The date couldn't be saved."); return;
+  } finally { S.ui.saving = false; }
+  const msg = off.state === "complete" ? `Completion date set to ${fmtDate(iso)}.`
+    : iso ? `Target completion date set to ${fmtDate(iso)}.` : "Target completion date cleared.";
+  await addUpdate(p, msg, localISO(), "status");
   renderAll();
 }
 let refreshTimer = null; const refreshIds = new Set();
@@ -984,9 +1074,9 @@ function renderOverview(d) {
       if (s.key === "cancelled") note = el("span", { class: "note2" }, el("span", { class: "lbl", text: "Reason: " }), r.off.reason || "No reason recorded.");
       else if (s.key === "progress") {
         const det = r.b ? briefDetail(r.b.status) : "";
-        note = el("span", { class: "note2" }, det ? el("span", { class: "subtag", text: det }) : null, det ? " " : null,
+        note = el("span", { class: "note2" }, dateTag(r.off), r.off.date ? " " : null, det ? el("span", { class: "subtag", text: det }) : null, det ? " " : null,
           r.b?.waitingOn ? `Waiting on ${str(r.b.waitingOn, 300)}` : r.b?.nextStep ? `Next: ${str(r.b.nextStep, 300)}` : (r.b?.summary ? str(r.b.summary, 300) : ""));
-      } else note = el("span", { class: "note2", text: r.b?.summary ? str(r.b.summary, 300) : "" });
+      } else note = el("span", { class: "note2" }, dateTag(r.off), r.off.date ? " " : null, r.b?.summary ? str(r.b.summary, 300) : "");
       ul.append(el("li", null, plink(r.p), el("span", { class: "datetag", style: "justify-self:start", text: r.p.lastDate ? fmtDate(r.p.lastDate) : "—" }), note));
     }
     w.append(el("section", { class: "group k-" + s.key }, el("h3", null, stateEl(s.key), el("span", { class: "n", text: rows.length })), ul));
@@ -1004,6 +1094,7 @@ const SUGGESTED = [
   "What is waiting on purchasing, finance or a vendor?",
   "What happened in the last 30 days?",
   "Why were projects cancelled?",
+  "Which projects are overdue or due soon?",
   "What should I follow up on this week?",
 ];
 function plink(p) { return el("button", { class: "plink", type: "button", text: p.title, onclick: () => { closeDrawer(); select(p.id); } }); }
@@ -1014,8 +1105,9 @@ function statusListText(list) {
     if (!rows.length) continue;
     out.push(`${s.label.toUpperCase()} (${rows.length})`);
     for (const r of rows) {
-      const date = r.p.lastDate ? ` [${fmtDate(r.p.lastDate)}]` : "";
-      const extra = s.key === "cancelled" ? ` - Reason: ${r.off.reason || "not recorded"}` : r.b?.waitingOn && s.key === "progress" ? ` - Waiting on ${r.b.waitingOn}` : "";
+      const date = r.p.lastDate ? ` (last update ${fmtDate(r.p.lastDate)})` : "";
+      const when = dateInfo(r.off) ? ` - ${dateInfo(r.off).text}` : "";
+      const extra = when + (s.key === "cancelled" ? ` - Reason: ${r.off.reason || "not recorded"}` : r.b?.waitingOn && s.key === "progress" ? ` - Waiting on ${r.b.waitingOn}` : "");
       out.push(`- ${r.p.title}${date}${extra}`);
     }
     out.push("");
@@ -1062,7 +1154,7 @@ function projectLines(p) {
 }
 function projectText(p, withBrief) {
   const off = officialFor(p);
-  const lines = [p.title, `Status: ${stateLabel(off.state)}${off.state === "cancelled" && off.reason ? " (Reason: " + off.reason + ")" : ""}`];
+  const lines = [p.title, `Status: ${statusSentence(off)}`];
   const b = withBrief && briefFor(p);
   if (b) { lines.push(`Summary: ${b.summary}`); if (b.nextStep && off.state !== "cancelled") lines.push(`Next step: ${b.nextStep}`); if (b.waitingOn && off.state !== "cancelled") lines.push(`Waiting on: ${b.waitingOn}`); }
   lines.push("", ...projectLines(p));
@@ -1071,7 +1163,7 @@ function projectText(p, withBrief) {
 function logText(projects) {
   return projects.map(p => {
     const off = officialFor(p);
-    const st = off.manual ? `Status set by the team: ${stateLabel(off.state)}${off.state === "cancelled" ? ". Reason: " + off.reason : ""}` : "";
+    const st = off.manual ? `Status set by the team: ${statusSentence(off)}` : "";
     return `## ${p.title}\n${st ? st + "\n" : ""}` + projectLines(p).join("\n");
   }).join("\n\n");
 }
@@ -1222,7 +1314,7 @@ async function runBriefs(projects, opts = {}) {
         "Use \"Waiting\" when progress depends on someone else (a vendor, an approval, parts, IT, another department). Use \"Complete\" only if the log says the work is done. Use \"Cancelled\" if the work was dropped, abandoned or closed without being finished, and say why in cancelReason. Use \"On hold\" if it was paused or deferred. If the team set a status, use it. Base everything only on the entries.",
         "Reply with only a JSON array with one object per project.",
         "",
-        part.map(p => `### id: ${p.id}\nTitle: ${p.title}\n` + (() => { const off = officialFor(p); return off.manual ? `Status set by the team: ${stateLabel(off.state)}${off.state === "cancelled" ? ". Reason: " + off.reason : ""}\n` : ""; })()
+        part.map(p => `### id: ${p.id}\nTitle: ${p.title}\n` + (() => { const off = officialFor(p); return off.manual ? `Status set by the team: ${statusSentence(off)}\n` : ""; })()
           + ((p.entries.length || p.app.length) ? projectLines(p).join("\n") : "(no entries)")).join("\n\n"),
       ].join("\n");
       let arr;

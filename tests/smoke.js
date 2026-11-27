@@ -64,11 +64,38 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   check((await page.textContent(".log")).includes("Printer installed and tested"), "added update shows in the log");
   check((await page.textContent(".dmeta")).includes("11/20/26"), "latest update date uses the new entry");
 
-  // 4. Mark it Completed.
+  // 4. Mark it Completed, with a completion date.
   await page.click(".seg button.k-complete");
+  await page.waitForSelector("#completeDate");
+  check(await page.inputValue("#completeDate") !== "", "completion date defaults to today");
+  await page.fill("#completeDate", "2026-11-21");
+  await page.click("text=Mark as completed");
   await page.waitForTimeout(100);
   check(await page.getAttribute(".seg button.k-complete", "aria-checked") === "true", "Completed status is set");
-  check((await page.textContent(".log")).includes("Status set to Completed."), "status change is logged");
+  check((await page.textContent(".dmeta")).includes("Completed 11/21/26"), "completion date shows on the project");
+  check((await page.textContent(".log")).includes("Status set to Completed (completed 11/21/26)."), "status change is logged with its date");
+  // Change the completion date afterwards.
+  await page.fill("#complDate", "2026-11-22");
+  await page.click("text=Change date");
+  await page.waitForTimeout(100);
+  check((await page.textContent(".dmeta")).includes("Completed 11/22/26"), "completion date can be changed later");
+
+  // 4b. A target completion date on an in-progress project; past dates show as overdue.
+  await page.click("#list .item >> nth=0");
+  await page.click(".seg button.k-progress");
+  await page.waitForTimeout(100);
+  await page.fill("#complDate", "2026-01-15");
+  await page.click("text=Save date");
+  await page.waitForTimeout(100);
+  check((await page.textContent(".dmeta")).includes("Overdue, due 1/15/26"), "past target date shows as overdue");
+  check((await page.textContent("#list .item >> nth=0")).includes("Overdue"), "overdue shows in the project list");
+  await page.click("text=Clear date");
+  await page.waitForTimeout(100);
+  check(!(await page.textContent(".dmeta")).includes("Due"), "target date can be cleared");
+  await page.fill("#complDate", "2099-03-01");
+  await page.click("text=Save date");
+  await page.waitForTimeout(100);
+  check((await page.textContent(".dmeta")).includes("Due 3/1/99"), "future target date shows as due");
 
   // 5. Cancel another project: a reason is required.
   await page.click("#list .item >> nth=2");
@@ -85,6 +112,12 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   const groups = await page.$$eval(".group h3", (hs) => hs.map((h) => h.textContent));
   check(groups.join("|") === "In progress1|Completed1|Cancelled1", "overview groups: " + groups.join(", "));
   check((await page.textContent(".group.k-cancelled")).includes("Not enough people signed up."), "cancelled group shows the reason");
+  check((await page.textContent(".group.k-complete")).includes("Completed 11/22/26"), "completed group shows the completion date");
+  const copied = await page.evaluate(() => statusListText(results().list));
+  check(/Office printer \(last update [\d/]+\) - Completed 11\/22\/26/.test(copied) && copied.includes("Due 3/1/99"), "copied list includes completion and target dates");
+  await page.selectOption("#fSort", "due");
+  check((await page.textContent("#list .item >> nth=0")).includes("Office printer"), "sort by completion date puts earliest date first");
+  await page.selectOption("#fSort", "doc");
   await page.click('#statusChips button:has-text("Cancelled")');
   check((await page.textContent("#count")).includes("1 of 3"), "status filter works");
 

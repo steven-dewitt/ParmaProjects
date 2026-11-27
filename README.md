@@ -8,6 +8,7 @@ A browser app for the Parma lab's running project log (the Word file of projects
 
 - **Search** every project by name or any word in its log: a person, vendor, part number or test stand. Matches are highlighted. Filter by status, person or recent activity.
 - **Status**: every project is shown as **In progress**, **Completed** or **Cancelled**. Cancelling a project requires a reason, which is shown on the project, in the list and in the copied status list. Until someone sets a status, the app shows Claude's suggestion from the log.
+- **Completion dates**: marking a project Completed asks for the date it was finished (today by default), and the date can be changed later. In-progress projects can have an optional target completion date; past dates are flagged as overdue. Dates show in the list, the grouped overview and the copied status list, and the list can be sorted by completion date.
 - **List all projects** grouped by status, with the last update date and the next step, what it's waiting on, or why it was cancelled. "Copy list" gives a plain-text status report.
 - **Add updates** to any project from the app, with a date. Status changes are logged as updates too.
 - **Claude summaries**: Claude writes each project's status, next step, who it's waiting on, people and topics, and refreshes them in the background when updates are added or a new file is uploaded. **Ask Claude** answers questions about all projects or one project.
@@ -33,7 +34,7 @@ Project data is **not** stored in this repository. It lives in the artifact's sh
 | --- | --- | --- |
 | `library/current` | The current Word file, parsed into projects | Editors |
 | `versions`, `versionIndex` | Earlier uploads (last 15 kept) | Editors |
-| `status` | Status set by a person, with the cancellation reason | Contributors and up |
+| `status` | Status set by a person, with the completion or target date and the cancellation reason | Contributors and up |
 | `updates` | Updates added in the app | Contributors and up |
 | `briefs` | Claude's summary per project | Contributors and up |
 
