@@ -1,0 +1,5 @@
+node_modules/
+# Never commit the project log itself or exported data: this repository is public.
+*.docx
+*.doc
+data/

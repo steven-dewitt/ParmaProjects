@@ -1,0 +1,1508 @@
+<title>Parma Lab Project Finder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* Layout: a workbench — search rail on the left, the selected project's log on the right; stacks on phones. */
+:root {
+  --bg: #f3f5f6;
+  --panel: #ffffff;
+  --ink: #17212b;
+  --ink-2: #4a5866;
+  --ink-3: #74818e;
+  --line: #d9dfe4;
+  --line-2: #e8ecef;
+  --accent: #0d5f78;
+  --accent-ink: #ffffff;
+  --accent-soft: #e1eef2;
+  --mark: #ffe08a;
+  --mark-ink: #2b2100;
+  --ok: #1f7a4a;      --ok-soft: #e2f3e9;
+  --run: #2257a8;     --run-soft: #e4ecf9;
+  --stop: #a3302a;    --stop-soft: #f8e5e3;
+  --wait: #9a5b00;    --wait-soft: #fbeed6;
+  --danger: #b3261e;
+  --shadow: 0 1px 2px rgba(20, 35, 50, .06), 0 4px 16px rgba(20, 35, 50, .06);
+  --f-display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1418; --panel: #161d23; --ink: #e6ecf0; --ink-2: #aab6c0; --ink-3: #7f8c97;
+    --line: #2a343d; --line-2: #212a32; --accent: #5cb6d1; --accent-ink: #06222c; --accent-soft: #15313b;
+    --mark: #6b5310; --mark-ink: #fff3cc;
+    --ok: #6fcf97; --ok-soft: #15301f; --run: #8fb4f0; --run-soft: #17253d; --stop: #ff9b8f; --stop-soft: #3a1c1a;
+    --wait: #f0b357; --wait-soft: #35270f; --danger: #ff8a80;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1418; --panel: #161d23; --ink: #e6ecf0; --ink-2: #aab6c0; --ink-3: #7f8c97;
+  --line: #2a343d; --line-2: #212a32; --accent: #5cb6d1; --accent-ink: #06222c; --accent-soft: #15313b;
+  --mark: #6b5310; --mark-ink: #fff3cc;
+  --ok: #6fcf97; --ok-soft: #15301f; --run: #8fb4f0; --run-soft: #17253d; --stop: #ff9b8f; --stop-soft: #3a1c1a;
+  --wait: #f0b357; --wait-soft: #35270f; --danger: #ff8a80;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.5 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 32px;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padding: 0 1px; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+/* Header */
+.top { max-width: 1320px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-block: 18px 14px; }
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.brand h1 { margin: 0; font: 750 24px/1.1 var(--f-display); font-stretch: 82%; letter-spacing: -.01em; }
+.fileinfo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); min-width: 0; }
+.fname { font-family: var(--f-mono); font-size: 12.5px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; overflow-wrap: anywhere; }
+.top .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 7px 12px; font-weight: 500; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { background: var(--stop); color: var(--panel); border-color: var(--stop); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 6px; }
+.btn.ghost:hover { text-decoration: underline; }
+.btn.small { padding: 3px 8px; font-size: 12.5px; }
+.btn[disabled] { opacity: .55; cursor: default; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.ai-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 10px; }
+.ai-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .ai-pill .dot { animation: none; } }
+
+.banner { max-width: 1320px; margin: 0 auto 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); }
+.banner strong { color: var(--ink); }
+.banner.warn { border-color: var(--wait); background: var(--wait-soft); }
+
+/* Workbench */
+.bench { max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rail { display: flex; flex-direction: column; gap: 10px; min-width: 0; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); max-height: calc(100vh - 24px); }
+.searchbox { position: relative; }
+.searchbox svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; }
+.searchbox input { width: 100%; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r); padding: 10px 34px 10px 37px; font-size: 15px; }
+.searchbox input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.searchbox input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.searchbox .clear { position: absolute; right: 6px; top: 50%; translate: 0 -50%; border: 0; background: transparent; color: var(--ink-3); font-size: 18px; line-height: 1; padding: 4px 8px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.chip .n { font-family: var(--f-mono); font-size: 11.5px; color: var(--ink-3); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip[aria-pressed="true"] .n { color: inherit; opacity: .75; }
+.selects { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.selects label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); min-width: 0; }
+.selects select { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 6px; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); min-width: 0; width: 100%; }
+.count { font-size: 12.5px; color: var(--ink-3); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.list { list-style: none; margin: 0; padding: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); min-height: 120px; }
+.item { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line-2); background: transparent; padding: 10px 12px; }
+.list li:last-child .item { border-bottom: 0; }
+.item:hover { background: var(--bg); }
+.item[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.item .t { font-weight: 600; font-size: 14.5px; line-height: 1.3; display: block; }
+.item.is-cancelled .t { color: var(--ink-2); }
+.item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.item .snip { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.empty-list { padding: 24px 16px; color: var(--ink-3); font-size: 14px; text-align: center; }
+
+/* Status: one of three, always shown the same way */
+.status { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 4px; padding: 1px 7px; letter-spacing: .01em; white-space: nowrap; }
+.status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.s-complete { color: var(--ok); background: var(--ok-soft); }
+.s-complete::before { content: "✓"; width: auto; height: auto; background: none; font-size: 11px; }
+.s-progress { color: var(--run); background: var(--run-soft); }
+.s-cancelled { color: var(--stop); background: var(--stop-soft); }
+.s-cancelled::before { content: "×"; width: auto; height: auto; background: none; font-size: 13px; line-height: 1; }
+.subtag { font-size: 11.5px; color: var(--wait); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.datetag { font-family: var(--f-mono); font-size: 11.5px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line-2); border-radius: 3px; padding: 0 5px; white-space: nowrap; }
+.newtag { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+
+/* Detail */
+.detail { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; padding: 22px 26px 28px; min-height: 420px; }
+.back { display: none; }
+.detail h2 { margin: 0 0 8px; font: 750 30px/1.12 var(--f-display); font-stretch: 85%; letter-spacing: -.012em; text-wrap: balance; }
+.dmeta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--ink-3); font-size: 13px; }
+.dtools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.eyebrow { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); display: inline-flex; gap: 6px; align-items: center; }
+.eyebrow svg { width: 14px; height: 14px; color: var(--accent); }
+
+.statusbox { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.statusbox.st-complete { border-color: var(--ok); }
+.statusbox.st-cancelled { border-color: var(--stop); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; align-self: flex-start; max-width: 100%; }
+.seg button { border: 0; border-right: 1px solid var(--line); background: var(--panel); padding: 6px 14px; font-size: 14px; font-weight: 500; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover:not([disabled]) { background: var(--bg); }
+.seg button[aria-checked="true"].k-progress { background: var(--run-soft); color: var(--run); }
+.seg button[aria-checked="true"].k-complete { background: var(--ok-soft); color: var(--ok); }
+.seg button[aria-checked="true"].k-cancelled { background: var(--stop-soft); color: var(--stop); }
+.seg button[aria-checked="true"] { font-weight: 650; }
+.reason { background: var(--stop-soft); border-radius: 6px; padding: 10px 12px; }
+.reason .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--stop); }
+.reason p { margin: 2px 0 0; max-width: 72ch; color: var(--ink); }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.field textarea, .field input { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 8px 10px; font-size: 14.5px; color: var(--ink); min-width: 0; width: 100%; }
+.field textarea { min-height: 72px; resize: vertical; }
+.field textarea:focus, .field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.formrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.formrow .field.date { width: 160px; flex: none; }
+
+.brief { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); padding: 14px 16px; }
+.brief .hd { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 6px; }
+.brief p { margin: 0; max-width: 72ch; }
+.brief dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 10px 0 0; font-size: 14px; }
+.brief dt { color: var(--ink-3); font-size: 12.5px; padding-top: 1px; }
+.brief dd { margin: 0; }
+.brief .stale { font-size: 12px; color: var(--wait); }
+.brief.placeholder { color: var(--ink-3); font-size: 14px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { font-size: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; color: var(--ink-2); }
+button.tag:hover { border-color: var(--accent); color: var(--accent); }
+
+.addupd { margin-top: 18px; border: 1px dashed var(--line); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.loghd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 24px 0 8px; flex-wrap: wrap; }
+.loghd h3 { margin: 0; font: 700 16px/1.2 var(--f-display); font-stretch: 90%; text-transform: uppercase; letter-spacing: .05em; }
+.log { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.log li { position: relative; padding: 7px 0 7px 18px; max-width: 80ch; }
+.log li::before { content: ""; position: absolute; left: -5px; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: var(--panel); border: 2px solid var(--ink-3); }
+.log li.dated::before { border-color: var(--accent); background: var(--accent); }
+.log li.lvl1 { margin-left: 22px; font-size: 14px; color: var(--ink-2); }
+.log li.lvl1::before { width: 6px; height: 6px; left: -26px; border-width: 1px; }
+.log li.lvl2 { margin-left: 44px; font-size: 14px; color: var(--ink-2); }
+.log li.lvl2::before { width: 6px; height: 6px; left: -48px; border-width: 1px; }
+.log li.isnew { background: linear-gradient(90deg, var(--accent-soft), transparent 70%); border-radius: 0 6px 6px 0; }
+.log li.app::before { border-color: var(--ok); background: var(--ok); }
+.log li.statusevt { color: var(--ink-2); font-style: italic; }
+.log .lmeta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-bottom: 1px; font-size: 12px; color: var(--ink-3); }
+.log .divider { padding: 14px 0 4px 18px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
+.log .divider::before { display: none; }
+.log li.dim { opacity: .45; }
+
+.welcome { display: flex; flex-direction: column; gap: 16px; }
+.welcome h2 { font-size: 26px; }
+.welcome > p { margin: 0; color: var(--ink-2); max-width: 64ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; }
+.stat { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; min-width: 120px; background: var(--bg); text-align: left; }
+.stat b { display: block; font: 750 24px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12.5px; color: var(--ink-3); }
+button.stat:hover { border-color: var(--ink-3); }
+.stat.k-complete b { color: var(--ok); } .stat.k-progress b { color: var(--run); } .stat.k-cancelled b { color: var(--stop); }
+.whatsnew { border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.rich p { margin: 0 0 8px; }
+.rich ul, .rich ol { margin: 4px 0 10px; padding-left: 20px; }
+.rich li { margin: 3px 0; }
+.rich h4 { margin: 12px 0 4px; font: 700 15px/1.3 var(--f-display); }
+.plink { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; text-align: left; }
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Grouped project list */
+.group h3 { margin: 0 0 6px; font: 700 17px/1.2 var(--f-display); font-stretch: 90%; display: flex; gap: 8px; align-items: center; }
+.group h3 .n { font-family: var(--f-mono); font-size: 13px; color: var(--ink-3); font-weight: 500; }
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.rows li { display: grid; grid-template-columns: minmax(0, 2fr) 76px minmax(0, 3fr); gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid var(--line-2); align-items: baseline; font-size: 14px; }
+.rows .note2 { color: var(--ink-2); font-size: 13.5px; }
+.rows .note2 .lbl { font-weight: 600; color: var(--ink-3); }
+.group.k-cancelled .note2 { color: var(--stop); }
+.grouptools { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Drawer (Ask Claude, Upload, Versions) */
+.scrim { position: fixed; inset: 0; background: rgba(10, 18, 26, .38); z-index: 40; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--panel); border-left: 1px solid var(--line); z-index: 41; display: flex; flex-direction: column; box-shadow: var(--shadow);
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.drawer header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.drawer header h2 { margin: 0; font: 750 20px/1.2 var(--f-display); font-stretch: 85%; }
+.drawer .body { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.drawer footer { border-top: 1px solid var(--line); padding: 12px 18px; display: flex; flex-direction: column; gap: 8px; }
+.x { border: 0; background: transparent; font-size: 22px; line-height: 1; padding: 4px 8px; color: var(--ink-3); }
+.scope { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; align-items: center; }
+.msg { border-radius: var(--r); padding: 10px 12px; max-width: 100%; overflow-wrap: anywhere; }
+.msg.q { background: var(--accent-soft); align-self: flex-end; max-width: 90%; }
+.msg.a { border: 1px solid var(--line); }
+.msg.a.thinking { color: var(--ink-3); font-style: italic; }
+.ask-form { display: flex; gap: 8px; }
+.ask-form input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; background: var(--bg); }
+.note { font-size: 12.5px; color: var(--ink-3); }
+.err { color: var(--danger); font-size: 13.5px; margin: 0; }
+.diff { display: flex; flex-direction: column; gap: 10px; }
+.diff h4 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.diff ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.drop { border: 2px dashed var(--line); border-radius: var(--r); padding: 22px; text-align: center; color: var(--ink-2); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hist li { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.hist .when { font-size: 13px; color: var(--ink-3); }
+.toast { position: fixed; left: 50%; translate: -50% 0; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 6px; font-size: 14px; z-index: 60; box-shadow: var(--shadow); max-width: calc(100% - 32px); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .bench { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; max-height: none; }
+  .bench.show-detail .rail { display: none; }
+  .bench:not(.show-detail) .detail { display: none; }
+  .back { display: inline-flex; margin-bottom: 10px; }
+  .detail { padding: 16px 16px 22px; }
+  .detail h2 { font-size: 25px; }
+  .top .actions { margin-left: 0; }
+  .rows li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rows .note2 { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) { .selects { grid-template-columns: 1fr 1fr; } .formrow .field.date { width: 100%; } .seg { display: flex; align-self: stretch; } .seg button { flex: 1 1 auto; justify-content: center; padding: 6px 6px; font-size: 13.5px; white-space: nowrap; } }
+</style>
+
+<header class="top">
+  <div class="brand"><h1>Parma Lab Project Finder</h1></div>
+  <div class="fileinfo" id="fileinfo"><span>Loading project file…</span></div>
+  <div class="actions">
+    <span class="ai-pill" id="aiPill" hidden><span class="dot"></span><span id="aiPillText"></span></span>
+    <button class="btn" id="btnAsk" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Ask Claude</button>
+    <button class="btn" id="btnHistory" type="button" hidden>Versions</button>
+    <button class="btn" id="btnExport" type="button" hidden>Download Word file</button>
+    <button class="btn primary" id="btnUpload" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Upload new version</button>
+  </div>
+</header>
+<div class="banner" id="banner" hidden></div>
+
+<main class="bench" id="bench">
+  <section class="rail" aria-label="Find projects">
+    <div class="searchbox">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <label class="sr" for="q">Search projects</label>
+      <input id="q" type="search" placeholder="Search projects, people, parts, vendors…" autocomplete="off">
+      <button class="clear" id="qClear" type="button" aria-label="Clear search" hidden>×</button>
+    </div>
+    <div class="filters" id="statusChips" role="group" aria-label="Filter by status"></div>
+    <div class="selects">
+      <label>Person<select id="fPerson"><option value="">Anyone</option></select></label>
+      <label>Activity<select id="fSince">
+        <option value="">Any time</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="ytd">This year</option><option value="none">No dates</option>
+      </select></label>
+      <label>Sort<select id="fSort">
+        <option value="doc">File order</option><option value="recent">Latest activity</option><option value="az">A to Z</option><option value="entries">Most entries</option>
+      </select></label>
+    </div>
+    <div class="count"><span id="count"></span><span><button class="btn ghost" id="showAll" type="button">List all projects</button><button class="btn ghost" id="resetFilters" type="button" hidden>Reset filters</button></span></div>
+    <ul class="list" id="list" aria-label="Projects"></ul>
+  </section>
+  <article class="detail" id="detail" aria-live="polite"></article>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-modal="true" role="dialog" aria-labelledby="drawerTitle">
+  <header><h2 id="drawerTitle"></h2><button class="x" id="drawerClose" type="button" aria-label="Close">×</button></header>
+  <div class="body" id="drawerBody"></div>
+  <footer id="drawerFoot" hidden></footer>
+</aside>
+<input type="file" id="fileInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   Parsing: .docx -> projects
+   A project starts at a bold top-level bullet (or a heading).
+   Bullets under it are its log entries, with their indent level.
+   ============================================================ */
+const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const kid = (el, name) => { if (!el) return null; for (const c of el.children) if (c.localName === name) return c; return null; };
+const wval = (el) => el ? (el.getAttributeNS(W_NS, "val") ?? el.getAttribute("w:val")) : null;
+const isOn = (el) => { if (!el) return false; const v = wval(el); return v == null || !/^(0|false|off|none)$/i.test(v); };
+function* ancestors(n) { for (let a = n.parentNode; a; a = a.parentNode) yield a; }
+function ownedBy(node, p) {
+  for (let n = node.parentNode; n; n = n.parentNode) {
+    if (n.localName === "Fallback") return false;
+    if (n.localName === "p" && n.namespaceURI === W_NS) return n === p;
+  }
+  return false;
+}
+
+async function parseDocx(buf) {
+  if (typeof JSZip === "undefined") throw new Error("The Word reader didn't load. Check your connection and try again.");
+  let zip;
+  try { zip = await JSZip.loadAsync(buf); } catch { throw new Error("This file isn't a Word .docx file. Save it as .docx in Word and try again."); }
+  const f = zip.file("word/document.xml");
+  if (!f) throw new Error("This file isn't a Word .docx file. Save it as .docx in Word and try again.");
+  const xml = await f.async("string");
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw new Error("The Word file couldn't be read. It may be damaged.");
+
+  const projects = [];
+  let cur = null, lastEntry = null;
+  for (const p of doc.getElementsByTagNameNS(W_NS, "p")) {
+    if ([...ancestors(p)].some(a => a.localName === "Fallback")) continue;
+    const pPr = kid(p, "pPr");
+    const numPr = kid(pPr, "numPr");
+    const numId = kid(numPr, "numId");
+    const numbered = !!numPr && (!numId || wval(numId) !== "0");
+    const ilvl = numbered ? (parseInt(wval(kid(numPr, "ilvl")) || "0", 10) || 0) : null;
+    const style = wval(kid(pPr, "pStyle")) || "";
+
+    let text = "", boldChars = 0, chars = 0, hl = false;
+    for (const r of p.getElementsByTagNameNS(W_NS, "r")) {
+      if (!ownedBy(r, p)) continue;
+      const rPr = kid(r, "rPr");
+      const bold = isOn(kid(rPr, "b"));
+      if (kid(rPr, "highlight") && wval(kid(rPr, "highlight")) !== "none") hl = true;
+      let piece = "";
+      for (const c of r.children) {
+        if (c.localName === "t") piece += c.textContent;
+        else if (c.localName === "tab" || c.localName === "br" || c.localName === "cr") piece += " ";
+        else if (c.localName === "noBreakHyphen") piece += "-";
+      }
+      const n = piece.replace(/\s/g, "").length;
+      chars += n; if (bold) boldChars += n;
+      text += piece;
+    }
+    text = text.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+
+    const heading = /^(heading|title)/i.test(style);
+    const allBold = chars > 0 && boldChars / chars > 0.9;
+    const isTitle = heading || (allBold && text.length <= 160 && (ilvl === null || ilvl === 0));
+    if (isTitle) {
+      cur = { title: text.replace(/[:\s]+$/, ""), hl, entries: [] };
+      projects.push(cur); lastEntry = null;
+      continue;
+    }
+    if (!cur) { cur = { title: "Notes without a project heading", hl: false, entries: [] }; projects.push(cur); }
+    if (ilvl === null && lastEntry) { lastEntry.t += " " + text; continue; }   // a wrapped line that lost its bullet
+    const l = ilvl === null ? 0 : Math.min(2, Math.max(0, ilvl - 1));
+    lastEntry = { l, t: text };
+    cur.entries.push(lastEntry);
+  }
+  // Drop template placeholders such as a project "NEXT" whose only entry is "Next".
+  const real = projects.filter(p => !(p.entries.length <= 1 && p.entries.every(e => e.t.toLowerCase() === p.title.toLowerCase())));
+  const used = new Set();
+  for (const p of real) {
+    let base = slug(p.title) || "project", id = base, i = 2;
+    while (used.has(id)) id = base + "-" + i++;
+    used.add(id); p.id = id; p.hash = hashProject(p);
+  }
+  return real;
+}
+function slug(s) { return s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, ""); }
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+function hashProject(p) { return fnv(p.title + "\u0001" + p.entries.map(e => e.l + ":" + e.t).join("\u0002")); }
+
+/* ============================================================
+   Word export: the file's projects plus updates added in the app,
+   written in the same bullet layout the parser reads back.
+   ============================================================ */
+const xmlEsc = (s) => String(s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+function exportText(u) { const d = u.date ? fmtDate(u.date) : ""; return d && !u.t.includes(d) ? `${u.t} ${d}` : u.t; }
+async function buildDocx(projects) {
+  const para = (lvl, text, opts = {}) => `<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${lvl}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r>${opts.bold || opts.hl ? `<w:rPr>${opts.bold ? "<w:b/>" : ""}${opts.hl ? '<w:highlight w:val="yellow"/>' : ""}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`;
+  const body = [];
+  for (const p of projects) {
+    body.push(para(0, p.title, { bold: true, hl: p.hl }));
+    for (const e of p.entries) body.push(para(Math.min(2, e.l + 1), e.t));
+    for (const a of p.app) body.push(para(1, exportText(a.u)));
+  }
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const lvls = ["•", "o", "▪"].map((ch, i) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${ch}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (i + 1)}" w:hanging="360"/></w:pPr>${i === 1 ? '<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/></w:rPr>' : ""}</w:lvl>`).join("");
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+  zip.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  zip.file("word/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/><w:contextualSpacing/></w:pPr></w:style></w:styles>`);
+  zip.file("word/numbering.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${lvls}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
+  zip.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+}
+
+/* ============================================================
+   Dates, search, helpers
+   ============================================================ */
+const DATE_RE = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/g;
+function entryDate(t) {
+  let best = null;
+  for (const m of t.matchAll(DATE_RE)) {
+    const mo = +m[1], d = +m[2]; let y = +m[3]; if (y < 100) y += 2000;
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    best = { iso: `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, label: `${mo}/${d}/${String(y).slice(-2)}` };
+  }
+  return best;
+}
+const fmtDate = (iso) => { if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return ""; const [y, m, d] = iso.split("-").map(Number); return `${m}/${d}/${String(y).slice(-2)}`; };
+const fmtWhen = (ts) => { try { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return ts; } };
+const fmtDay = (ts) => { try { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); } catch { return ts; } };
+const localISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayLong = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+const norm = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’‘]/g, "'");
+const str = (v, max = 4000) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, max);
+
+function parseQuery(q) {
+  const terms = [];
+  const re = /"([^"]+)"|(\S+)/g; let m;
+  while ((m = re.exec(q))) { const t = norm((m[1] || m[2]).trim()); if (t) terms.push(t); }
+  return terms;
+}
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A term matches at the start of a word, so "IPS" finds IPS but not "clips". */
+const termRe = (t, flags) => new RegExp("(?<![a-z0-9])" + escRe(t), flags);
+const has = (hay, term) => termRe(term).test(hay);
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+/** Text with search terms wrapped in <mark>, built from text nodes only. */
+function hlText(text, terms) {
+  const frag = document.createDocumentFragment();
+  if (!terms || !terms.length) { frag.append(text); return frag; }
+  const n = norm(text);
+  const re = new RegExp("(?<![a-z0-9])(?:" + terms.map(escRe).sort((a, b) => b.length - a.length).join("|") + ")", "g");
+  let last = 0, m;
+  while ((m = re.exec(n))) {
+    if (!m[0]) { re.lastIndex++; continue; }
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    frag.append(el("mark", null, text.slice(m.index, m.index + m[0].length)));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) frag.append(text.slice(last));
+  return frag;
+}
+
+/* ============================================================
+   Status: every project is In progress, Completed or Cancelled.
+   A status a person sets wins; otherwise Claude's reading of the
+   log is shown as a suggestion. Claude's finer detail (waiting,
+   on hold, not started) shows as a small tag on In progress.
+   ============================================================ */
+const STATES = [
+  { key: "progress", label: "In progress" },
+  { key: "complete", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
+];
+const stateLabel = (k) => (STATES.find(s => s.key === k) || STATES[0]).label;
+const stateEl = (k) => el("span", { class: "status s-" + k, text: stateLabel(k) });
+function briefState(s) {
+  const v = String(s || "").toLowerCase();
+  if (v.startsWith("complete") || v === "done") return "complete";
+  if (v.startsWith("cancel") || v.startsWith("dropped")) return "cancelled";
+  return "progress";
+}
+function briefDetail(s) {
+  const v = String(s || "").toLowerCase();
+  if (v.startsWith("wait") || v.startsWith("blocked")) return "Waiting";
+  if (v.includes("hold")) return "On hold";
+  if (v.startsWith("not")) return "Not started";
+  return "";
+}
+
+/* ============================================================
+   State
+   ============================================================ */
+const S = {
+  mode: "loading",          // loading | shared | local | empty
+  lib: null,                // current version record (from the Word file)
+  projects: [], byId: new Map(),
+  briefs: {},               // id -> Claude summary
+  statuses: {},             // id -> status set by a person
+  appUpdates: [],           // updates added in the app
+  names: {},                // user id -> display name
+  myId: null,
+  canPublish: false, canWrite: false, canWriteBriefs: false,
+  q: "", state: "", person: "", since: "", sort: "doc",
+  selected: null, showAllLog: true,
+  ai: { busy: false },
+  chat: { scope: "all", turns: [], busy: false, ctl: null },
+  ui: { cancelFor: null, cancelDraft: "", updDraft: {}, confirmDel: null, saving: false },
+};
+let db = null, user = null, sample = null, downloads = null;
+
+function setLibrary(lib) { S.lib = lib; derive(); }
+function derive() {
+  const ups = new Map();
+  for (const u of S.appUpdates) { if (!ups.has(u.projectId)) ups.set(u.projectId, []); ups.get(u.projectId).push(u); }
+  S.projects = (S.lib?.projects || []).map((p, i) => {
+    const entries = p.entries.map((e, j) => ({ ...e, i: j, date: entryDate(e.t) }));
+    const inFile = new Set(entries.map(e => norm(e.t)));
+    // Updates added in the app; hide any that have since been typed into the Word file.
+    const app = (ups.get(p.id) || [])
+      .filter(u => !inFile.has(norm(u.t)) && !inFile.has(norm(exportText(u))))
+      .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.at || "").localeCompare(b.at || ""))
+      .map(u => ({ l: 0, t: u.t, date: u.date ? { iso: u.date, label: fmtDate(u.date) } : null, u }));
+    const dates = [...entries, ...app].map(e => e.date?.iso).filter(Boolean).sort();
+    const fullHash = app.length ? fnv(p.hash + "\u0003" + app.map(a => a.date + ":" + a.t).join("\u0002")) : p.hash;
+    return { ...p, order: i, entries, app, fullHash, lastDate: dates.at(-1) || null, firstDate: dates[0] || null,
+      hay: norm(p.title + " \n " + entries.map(e => e.t).join(" \n ") + " \n " + app.map(a => a.t).join(" \n ")) };
+  });
+  S.byId = new Map(S.projects.map(p => [p.id, p]));
+  if (S.selected && !S.byId.has(S.selected) && S.lib) S.selected = null;
+}
+function briefFor(p) { const b = S.briefs[p.id]; return b ? { ...b, stale: b.hash !== p.fullHash } : null; }
+function officialFor(p) {
+  const st = S.statuses[p.id];
+  if (st && STATES.some(s => s.key === st.state)) return { state: st.state, reason: str(st.reason, 1000), by: st.by || null, at: st.at || null, manual: true };
+  const b = briefFor(p);
+  if (b) { const k = briefState(b.status); return { state: k, reason: k === "cancelled" ? str(b.cancelReason || b.summary, 1000) : "", manual: false, fromClaude: true }; }
+  return { state: "progress", reason: "", manual: false };
+}
+function changesFor(id) { const u = S.lib?.changes?.updated?.[id]; return Array.isArray(u) ? new Set(u) : null; }
+function isAdded(id) { return !!S.lib?.changes?.added?.includes(id); }
+const nameOf = (id) => (id && S.names[id]) || (id && id === S.myId ? "you" : "a teammate");
+async function ensureNames(ids) {
+  if (!user) return;
+  const want = [...new Set(ids.filter(id => id && !(id in S.names)))];
+  if (!want.length) return;
+  for (const id of want) S.names[id] = "";
+  try { const ps = await user.profiles(want); for (const id of want) S.names[id] = ps?.[id]?.name || ""; } catch {}
+  renderHeader(); renderDetail();
+}
+
+/* ============================================================
+   Filtering
+   ============================================================ */
+function results() {
+  const terms = parseQuery(S.q);
+  const now = new Date(); const cut = (days) => localISO(new Date(now - days * 864e5));
+  const out = [];
+  for (const p of S.projects) {
+    const b = briefFor(p);
+    const off = officialFor(p);
+    if (S.state && off.state !== S.state) continue;
+    if (S.person) {
+      const ppl = (b?.people || []).map(norm);
+      if (!ppl.includes(norm(S.person)) && !has(p.hay, norm(S.person.split(" ")[0]))) continue;
+    }
+    if (S.since === "none") { if (p.lastDate) continue; }
+    else if (S.since === "ytd") { if (!p.lastDate || p.lastDate < `${now.getFullYear()}-01-01`) continue; }
+    else if (S.since) { if (!p.lastDate || p.lastDate < cut(+S.since)) continue; }
+
+    let score = 0, hits = [];
+    if (terms.length) {
+      const extra = norm([b?.summary, b?.nextStep, b?.waitingOn, ...(b?.people || []), ...(b?.tags || []), off.reason].filter(Boolean).join(" "));
+      const t = norm(p.title);
+      let ok = true;
+      for (const term of terms) {
+        const inTitle = has(t, term), inBody = has(p.hay, term), inBrief = has(extra, term);
+        if (!inTitle && !inBody && !inBrief) { ok = false; break; }
+        score += (inTitle ? 10 : 0) + (inBrief ? 2 : 0) + (inBody ? 1 : 0);
+      }
+      if (!ok) continue;
+      hits = [...p.entries, ...p.app].filter(e => terms.some(term => has(norm(e.t), term)));
+      score += hits.length;
+    }
+    out.push({ p, b, off, score, hits, terms });
+  }
+  const s = S.sort;
+  out.sort((a, b) => {
+    if (terms.length && s === "doc" && b.score !== a.score) return b.score - a.score;
+    if (s === "recent") return (b.p.lastDate || "").localeCompare(a.p.lastDate || "") || a.p.order - b.p.order;
+    if (s === "az") return a.p.title.localeCompare(b.p.title);
+    if (s === "entries") return (b.p.entries.length + b.p.app.length) - (a.p.entries.length + a.p.app.length);
+    return a.p.order - b.p.order;
+  });
+  return { list: out, terms };
+}
+
+/* ============================================================
+   Rendering
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+function renderAll() { renderHeader(); renderChips(); renderPeople(); renderList(); renderDetail(); }
+
+function renderHeader() {
+  const fi = $("fileinfo"); fi.replaceChildren();
+  $("btnHistory").hidden = S.mode !== "shared";
+  $("btnAsk").hidden = !sample || !S.projects.length;
+  $("btnExport").hidden = !downloads || !S.projects.length;
+  if (S.mode === "loading") { fi.append(el("span", { text: "Loading project file…" })); return; }
+  if (!S.lib) { fi.append(el("span", { text: "No project file yet" })); return; }
+  fi.append(el("span", { class: "fname", text: S.lib.fileName || "Project file" }));
+  const who = S.lib.uploadedBy ? nameOf(S.lib.uploadedBy) : (S.lib.importedBy || "");
+  fi.append(el("span", { text: `${S.projects.length} projects · file updated ${fmtWhen(S.lib.uploadedAt)}${who ? " by " + who : ""}` }));
+  if (S.mode === "local") fi.append(el("span", { class: "subtag", text: "Only on this device" }));
+}
+
+function renderBanner() {
+  const b = $("banner"); b.replaceChildren(); b.className = "banner"; b.hidden = true;
+  if (S.mode === "local" && S.localReason) { b.hidden = false; b.classList.add("warn"); b.append(el("span", null, S.localReason)); return; }
+  if (S.mode === "loading" && S.slow) { b.hidden = false; b.classList.add("warn"); b.append("Saved project data can't be reached yet. It will appear when the connection returns."); return; }
+  if (S.mode === "shared" && S.projects.length && sample && S.canWriteBriefs && !S.ai.busy) {
+    const missing = S.projects.filter(p => { const br = S.briefs[p.id]; return !br || br.hash !== p.fullHash; });
+    if (missing.length) {
+      b.hidden = false;
+      b.append(el("span", null, el("strong", { text: `${missing.length} project${missing.length > 1 ? "s" : ""}` }), missing.length > 1 ? " don't have an up-to-date Claude summary." : " doesn't have an up-to-date Claude summary."),
+        el("button", { class: "btn", type: "button", text: "Summarize with Claude", onclick: () => runBriefs(missing) }));
+    }
+  }
+}
+
+function stateCounts() { const c = { progress: 0, complete: 0, cancelled: 0 }; for (const p of S.projects) c[officialFor(p).state]++; return c; }
+function renderChips() {
+  const wrap = $("statusChips"); wrap.replaceChildren();
+  const counts = stateCounts();
+  const mk = (key, label, n) => el("button", { class: "chip", type: "button", "aria-pressed": String(S.state === key), onclick: () => { S.state = S.state === key ? "" : key; renderChips(); renderList(); if (!S.selected) renderDetail(); } },
+    label, el("span", { class: "n", text: n }));
+  wrap.append(mk("", "All", S.projects.length));
+  for (const s of STATES) wrap.append(mk(s.key, s.label, counts[s.key]));
+}
+
+function renderPeople() {
+  const sel = $("fPerson"); const keep = S.person;
+  const tally = new Map();
+  for (const p of S.projects) for (const n of (S.briefs[p.id]?.people || [])) { const k = str(n, 80).trim(); if (k) tally.set(k, (tally.get(k) || 0) + 1); }
+  const names = [...tally.keys()].sort((a, b) => a.localeCompare(b));
+  sel.replaceChildren(el("option", { value: "", text: "Anyone" }), ...names.map(n => el("option", { value: n, text: `${n} (${tally.get(n)})` })));
+  sel.value = names.includes(keep) ? keep : "";
+  S.person = sel.value;
+}
+
+function renderList() {
+  const ul = $("list"); ul.replaceChildren();
+  const { list, terms } = results();
+  const filtered = !!(S.q || S.state || S.person || S.since);
+  $("count").textContent = S.mode === "loading" ? "" : filtered ? `${list.length} of ${S.projects.length} projects` : `${S.projects.length} projects`;
+  $("resetFilters").hidden = !filtered;
+  $("showAll").hidden = filtered || !S.selected || !S.projects.length;
+  $("qClear").hidden = !S.q;
+  if (S.mode === "loading") { ul.append(el("li", { class: "empty-list", text: "Loading projects…" })); return; }
+  if (!S.projects.length) { ul.append(el("li", { class: "empty-list", text: "Upload the project file to see projects here." })); return; }
+  if (!list.length) { ul.append(el("li", { class: "empty-list" }, "No projects match. ", el("button", { class: "btn ghost", type: "button", text: "Reset filters", onclick: resetFilters }))); return; }
+  for (const r of list) {
+    const { p, b, off, hits } = r;
+    const detail = off.state === "progress" && b ? briefDetail(b.status) : "";
+    const nNew = changesFor(p.id)?.size || 0;
+    const meta = el("span", { class: "meta" }, stateEl(off.state), detail ? el("span", { class: "subtag", text: detail }) : null,
+      p.lastDate ? el("span", { class: "datetag", text: fmtDate(p.lastDate) }) : null,
+      el("span", { text: `${p.entries.length + p.app.length} entr${p.entries.length + p.app.length === 1 ? "y" : "ies"}` }),
+      terms.length && hits.length ? el("span", { text: `${hits.length} match${hits.length > 1 ? "es" : ""}` }) : null,
+      isAdded(p.id) ? el("span", { class: "newtag", text: "New project" }) : nNew ? el("span", { class: "newtag", text: `${nNew} new` }) : null);
+    let snip = null;
+    if (terms.length && hits.length) snip = el("span", { class: "snip" }, hlText(hits[0].t, terms));
+    else if (off.state === "cancelled" && off.reason) snip = el("span", { class: "snip" }, el("strong", { text: "Cancelled: " }), off.reason);
+    else if (b?.summary) snip = el("span", { class: "snip", text: b.summary });
+    else { const last = p.app.at(-1) || p.entries.at(-1); if (last) snip = el("span", { class: "snip", text: last.t }); }
+    ul.append(el("li", null, el("button", { class: "item" + (off.state === "cancelled" ? " is-cancelled" : ""), type: "button", "aria-current": String(S.selected === p.id),
+      onclick: () => select(p.id) }, el("span", { class: "t" }, hlText(p.title, terms)), meta, snip)));
+  }
+}
+
+function select(id, opts = {}) {
+  if (S.selected !== id) { S.ui.cancelFor = null; S.ui.confirmDel = null; }
+  S.selected = id;
+  try { history.replaceState(null, "", id ? "#p-" + id : location.pathname + location.search); } catch {}
+  $("bench").classList.toggle("show-detail", !!id);
+  renderList(); renderDetail();
+  if (!opts.keepScroll && window.matchMedia("(max-width: 860px)").matches) $("detail").scrollIntoView({ block: "start" });
+}
+
+const svgIcon = (d, fill) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+  if (fill) s.setAttribute("fill", "currentColor"); else { s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); }
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.append(p); return s; };
+const ICON_SPARK = () => svgIcon("M12 2l2.2 6.3L20.5 10.5l-6.3 2.2L12 19l-2.2-6.3L3.5 10.5l6.3-2.2z", true);
+
+function renderDetail() {
+  const d = $("detail");
+  // Keep typed drafts when re-rendering.
+  const ta = $("updText"); if (ta?.dataset.pid) S.ui.updDraft[ta.dataset.pid] = { t: ta.value, date: $("updDate")?.value };
+  const cr = $("cancelReason"); if (cr) S.ui.cancelDraft = cr.value;
+  const focusId = document.activeElement?.id;
+  d.replaceChildren();
+  const p = S.selected && S.byId.get(S.selected);
+  if (!p) { renderOverview(d); return; }
+  const { terms } = results();
+  const b = briefFor(p);
+  const off = officialFor(p);
+  const newSet = changesFor(p.id);
+  d.append(el("button", { class: "btn back", type: "button", text: "← All projects", onclick: () => select(null) }));
+  d.append(el("h2", null, hlText(p.title, terms)));
+  d.append(el("div", { class: "dmeta" }, stateEl(off.state),
+    off.state === "progress" && b && briefDetail(b.status) ? el("span", { class: "subtag", text: briefDetail(b.status) }) : null,
+    p.lastDate ? el("span", null, "Latest update ", el("span", { class: "datetag", text: fmtDate(p.lastDate) })) : el("span", { text: "No dates in log" }),
+    el("span", { text: `${p.entries.length + p.app.length} log entries` }),
+    p.hl ? el("span", { class: "tag", text: "Highlighted in file" }) : null,
+    isAdded(p.id) ? el("span", { class: "newtag", text: "New in this version" }) : null));
+
+  d.append(statusBox(p, off));
+
+  const tools = el("div", { class: "dtools" });
+  if (sample) tools.append(el("button", { class: "btn", type: "button", onclick: () => openAsk("project") }, ICON_SPARK(), "Ask Claude about this project"));
+  if (sample && (S.canWriteBriefs || S.mode === "local")) tools.append(el("button", { class: "btn", type: "button", disabled: S.ai.busy || null, text: b ? "Refresh summary" : "Summarize with Claude", onclick: () => runBriefs([p]) }));
+  tools.append(el("button", { class: "btn", type: "button", text: "Copy project text", onclick: () => copyText(projectText(p, true)) }));
+  d.append(tools);
+
+  // Claude's summary
+  if (b) {
+    const dl = el("dl");
+    const row = (k, v) => { if (v && (!Array.isArray(v) || v.length)) dl.append(el("dt", { text: k }), el("dd", null, v)); };
+    if (off.state !== "cancelled") { row("Next step", str(b.nextStep, 500)); row("Waiting on", str(b.waitingOn, 300)); }
+    if (b.people?.length) row("People", el("span", { class: "tags" }, b.people.map(n => str(n, 80)).map(n => el("button", { class: "tag", type: "button", title: "Show this person's projects", text: n, onclick: () => { S.person = n; $("fPerson").value = n; select(null); renderList(); } }))));
+    if (b.tags?.length) row("Topics", el("span", { class: "tags" }, b.tags.map(t => str(t, 60)).map(t => el("button", { class: "tag", type: "button", title: "Search for this", text: t, onclick: () => setQuery(t) }))));
+    d.append(el("section", { class: "brief" },
+      el("div", { class: "hd" }, el("span", { class: "eyebrow" }, ICON_SPARK(), "Claude's summary"),
+        b.stale ? el("span", { class: "stale", text: "Written before the latest updates" }) : null),
+      el("p", null, hlText(str(b.summary, 800), terms)), dl));
+  } else {
+    d.append(el("section", { class: "brief placeholder" }, sample
+      ? (S.canWriteBriefs || S.mode === "local" ? "No Claude summary yet. Use “Summarize with Claude” for the current status, next step and who it's waiting on." : "No Claude summary yet. Someone with edit access can create one.")
+      : "Claude summaries show here when the page is opened in Claude."));
+  }
+
+  // Add an update
+  if (S.canWrite) d.append(addUpdateForm(p));
+
+  // Log
+  const all = [...p.entries, ...p.app];
+  const matchCount = terms.length ? all.filter(e => terms.some(t => has(norm(e.t), t))).length : 0;
+  const hd = el("div", { class: "loghd" }, el("h3", { text: "Project log" }));
+  if (terms.length && matchCount) hd.append(el("label", { class: "note" },
+    el("input", { type: "checkbox", id: "onlyMatches", checked: S.showAllLog ? null : true, onchange: (e) => { S.showAllLog = !e.target.checked; renderDetail(); } }), ` Dim entries that don't match (${matchCount} match)`));
+  else hd.append(el("span", { class: "note", text: "From the Word file, in the order written, then updates added here" }));
+  d.append(hd);
+  const ol = el("ol", { class: "log" });
+  const dim = (e) => terms.length && !S.showAllLog && !terms.some(t => has(norm(e.t), t));
+  for (const e of p.entries) {
+    const li = el("li", { class: ["lvl" + e.l, e.date ? "dated" : "", newSet?.has(e.i) ? "isnew" : "", dim(e) ? "dim" : ""].join(" ") });
+    if (e.date || newSet?.has(e.i)) li.append(el("div", { class: "lmeta" }, e.date ? el("span", { class: "datetag", text: e.date.label }) : null, newSet?.has(e.i) ? el("span", { class: "newtag", text: "New" }) : null));
+    li.append(el("div", null, hlText(e.t, terms)));
+    ol.append(li);
+  }
+  if (p.app.length) {
+    ol.append(el("li", { class: "divider", text: "Added in this app" }));
+    for (const a of p.app) {
+      const u = a.u;
+      const li = el("li", { class: ["lvl0 app", u.kind === "status" ? "statusevt" : "", dim(a) ? "dim" : ""].join(" ") });
+      const meta = el("div", { class: "lmeta" }, a.date ? el("span", { class: "datetag", text: a.date.label }) : null, el("span", { text: `Added by ${nameOf(u.by)}` }));
+      const mine = (u.by && u.by === S.myId) || S.canPublish || S.mode === "local";
+      if (mine && u.id && S.canWrite) {
+        const confirming = S.ui.confirmDel === u.id;
+        meta.append(el("button", { class: "btn ghost small", type: "button", text: confirming ? "Confirm delete" : "Delete",
+          onclick: () => confirming ? deleteUpdate(u) : (S.ui.confirmDel = u.id, renderDetail()) }));
+        if (confirming) meta.append(el("button", { class: "btn ghost small", type: "button", text: "Keep", onclick: () => { S.ui.confirmDel = null; renderDetail(); } }));
+      }
+      li.append(meta, el("div", null, hlText(a.t, terms)));
+      ol.append(li);
+    }
+  }
+  if (!all.length) ol.append(el("li", { class: "note", text: "No entries under this project yet." }));
+  d.append(ol);
+  const f = focusId && $(focusId);
+  if (f) { f.focus(); try { if (f.tagName === "TEXTAREA") f.setSelectionRange(f.value.length, f.value.length); } catch {} }
+}
+
+function statusBox(p, off) {
+  const box = el("section", { class: "statusbox st-" + off.state, "aria-label": "Project status" });
+  const canSet = S.canWrite && !S.ui.saving;
+  const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": "Status" });
+  for (const s of STATES) {
+    seg.append(el("button", { class: "k-" + s.key, type: "button", role: "radio", "aria-checked": String(off.state === s.key), disabled: canSet ? null : true,
+      onclick: () => {
+        if (s.key === "cancelled") { S.ui.cancelFor = p.id; S.ui.cancelDraft = off.state === "cancelled" ? off.reason : ""; renderDetail(); setTimeout(() => $("cancelReason")?.focus(), 0); return; }
+        S.ui.cancelFor = null;
+        if (off.manual && off.state === s.key) return;
+        setStatus(p, s.key, "");
+      } }, s.key === "complete" ? "✓ " : s.key === "cancelled" ? "× " : "", s.label));
+  }
+  box.append(el("div", { class: "eyebrow", text: "Status" }), seg);
+  let who;
+  if (off.manual) who = `Set by ${nameOf(off.by)}${off.at ? " on " + fmtDay(off.at) : ""}.`;
+  else if (off.fromClaude) who = "Suggested by Claude from the log." + (S.canWrite ? " Choose a status to confirm or change it." : "");
+  else who = "No status set yet." + (S.canWrite ? " Choose one above." : "");
+  if (!S.canWrite) who += " You need edit access to change it.";
+  box.append(el("p", { class: "note", style: "margin:0", text: who }));
+
+  if (S.ui.cancelFor === p.id) {
+    const ta = el("textarea", { id: "cancelReason", maxlength: "1000", placeholder: "For example: Funding was denied for this year." });
+    ta.value = S.ui.cancelDraft || "";
+    const err = el("p", { class: "err", hidden: true, text: "Enter a reason so the team knows why it was cancelled." });
+    box.append(el("form", { style: "display:flex;flex-direction:column;gap:8px", onsubmit: (e) => {
+      e.preventDefault(); const r = ta.value.trim();
+      if (!r) { err.hidden = false; ta.focus(); return; }
+      setStatus(p, "cancelled", r);
+    } }, el("label", { class: "field", for: "cancelReason" }, "Why is this project cancelled?", ta), err,
+      el("div", { class: "formrow" }, el("button", { class: "btn danger", type: "submit", text: off.state === "cancelled" ? "Save reason" : "Mark as cancelled" }),
+        el("button", { class: "btn ghost", type: "button", text: "Never mind", onclick: () => { S.ui.cancelFor = null; renderDetail(); } }))));
+  } else if (off.state === "cancelled") {
+    box.append(el("div", { class: "reason" }, el("div", { class: "lbl", text: "Why it was cancelled" }), el("p", { text: off.reason || "No reason recorded." })));
+  }
+  return box;
+}
+
+function addUpdateForm(p) {
+  const draft = S.ui.updDraft[p.id] || {};
+  const ta = el("textarea", { id: "updText", "data-pid": p.id, maxlength: "2000", placeholder: "What happened? For example: Quote received, PO being created." });
+  ta.value = draft.t || "";
+  const date = el("input", { id: "updDate", type: "date", value: draft.date || localISO(), max: localISO(new Date(Date.now() + 365 * 864e5)) });
+  const err = el("p", { class: "err", hidden: true });
+  const btn = el("button", { class: "btn primary", type: "submit", text: "Add update", disabled: S.ui.saving || null });
+  const form = el("form", { class: "addupd", onsubmit: async (e) => {
+    e.preventDefault();
+    const t = ta.value.replace(/\s+/g, " ").trim();
+    if (!t) { err.hidden = false; err.textContent = "Type the update first."; ta.focus(); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { err.hidden = false; err.textContent = "Pick a date for the update."; date.focus(); return; }
+    btn.disabled = true; btn.textContent = "Adding…";
+    const ok = await addUpdate(p, t, date.value);
+    if (ok) { S.ui.updDraft[p.id] = { t: "", date: localISO() }; ta.value = ""; renderDetail(); toast("Update added"); }
+    else { btn.disabled = false; btn.textContent = "Add update"; err.hidden = false; err.textContent = "The update couldn't be saved. Check your connection and try again."; }
+  } },
+    el("div", { class: "eyebrow", text: "Add an update" }),
+    el("label", { class: "field", for: "updText" }, el("span", { class: "sr", text: "Update" }), ta),
+    el("div", { class: "formrow" }, el("label", { class: "field date", for: "updDate" }, "Date", date), btn,
+      el("span", { class: "note", text: S.mode === "local" ? "Kept on this device only." : "Saved for everyone. Claude refreshes the summary." })),
+    err);
+  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+  return form;
+}
+
+/* ============================================================
+   Writes: updates and status
+   ============================================================ */
+async function addUpdate(p, text, dateIso, kind) {
+  const rec = { projectId: p.id, t: text, date: dateIso, by: S.myId || null, at: new Date().toISOString() };
+  if (kind) rec.kind = kind;
+  if (S.mode === "shared" && db) {
+    try {
+      const ref = await db.collection("updates").add(rec);
+      if (!S.appUpdates.some(u => u.id === ref.id)) S.appUpdates = [...S.appUpdates, { id: ref.id, ...rec }];
+    } catch (e) { if (e?.code === "invalid_argument") { S.canWrite = false; renderDetail(); } return false; }
+  } else {
+    S.appUpdates = [...S.appUpdates, { id: "local-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...rec }];
+  }
+  derive(); renderList(); renderDetail(); renderBanner();
+  refreshSoon(p.id);
+  return true;
+}
+async function deleteUpdate(u) {
+  S.ui.confirmDel = null;
+  if (S.mode === "shared" && db) {
+    try { await db.doc("updates/" + u.id).delete(); } catch { toast("The update couldn't be deleted."); return; }
+  }
+  S.appUpdates = S.appUpdates.filter(x => x.id !== u.id);
+  derive(); renderAll(); toast("Update deleted");
+}
+async function setStatus(p, state, reason) {
+  const rec = { state, reason: state === "cancelled" ? reason.slice(0, 1000) : "", by: S.myId || null, at: new Date().toISOString() };
+  S.ui.saving = true; renderDetail();
+  try {
+    if (S.mode === "shared" && db) await db.doc("status/" + p.id).set(rec);
+    S.statuses = { ...S.statuses, [p.id]: rec };
+    S.ui.cancelFor = null; S.ui.cancelDraft = "";
+    toast(`Marked as ${stateLabel(state)}`);
+  } catch (e) {
+    if (e?.code === "invalid_argument") S.canWrite = false;
+    toast("The status couldn't be saved."); return;
+  } finally { S.ui.saving = false; }
+  // Record the change in the project's log too.
+  await addUpdate(p, state === "cancelled" ? `Status set to Cancelled. Reason: ${rec.reason}` : `Status set to ${stateLabel(state)}.`, localISO(), "status");
+  renderAll();
+}
+let refreshTimer = null; const refreshIds = new Set();
+function refreshSoon(id) {
+  if (!sample || !(S.canWriteBriefs || S.mode === "local")) return;
+  refreshIds.add(id); clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    if (S.ai.busy) { refreshTimer = setTimeout(() => refreshSoon(id), 4000); return; }
+    const ps = [...refreshIds].map(i => S.byId.get(i)).filter(Boolean); refreshIds.clear();
+    if (ps.length) runBriefs(ps, { quiet: true });
+  }, 1500);
+}
+
+/* ============================================================
+   Overview: every project, grouped by status
+   ============================================================ */
+function renderOverview(d) {
+  if (S.mode === "loading") { d.append(el("p", { class: "note", text: "Loading projects…" })); return; }
+  const w = el("div", { class: "welcome" });
+  if (!S.projects.length) {
+    w.append(el("h2", { text: "Start with your project file" }),
+      el("p", { text: "Upload the Word project log (.docx). Every project becomes searchable, and Claude writes a short status summary for each one." }),
+      dropZone());
+    d.append(w); return;
+  }
+  const counts = stateCounts();
+  const recent = S.projects.filter(p => p.lastDate && p.lastDate >= localISO(new Date(Date.now() - 30 * 864e5))).length;
+  w.append(el("h2", { text: "All projects" }),
+    el("p", { text: "Every project with its status. Search by any word in the log, or pick a project to read its full log, add an update or change its status." }));
+  const stats = el("div", { class: "stats" },
+    el("div", { class: "stat" }, el("b", { text: S.projects.length }), el("span", { text: "projects" })),
+    el("div", { class: "stat" }, el("b", { text: recent }), el("span", { text: "active in last 30 days" })));
+  for (const s of STATES) stats.append(el("button", { class: "stat k-" + s.key, type: "button", "aria-pressed": String(S.state === s.key), onclick: () => { S.state = S.state === s.key ? "" : s.key; renderChips(); renderList(); renderDetail(); } },
+    el("b", { text: counts[s.key] }), el("span", { text: s.label })));
+  w.append(stats);
+
+  const ch = S.lib?.changes;
+  if (ch && (ch.added?.length || ch.removed?.length || Object.keys(ch.updated || {}).length)) {
+    const box = el("section", { class: "whatsnew" }, el("div", { class: "eyebrow", style: "margin-bottom:6px" }, ICON_SPARK(), "What's new in this version of the file"));
+    if (S.lib.changeSummary) { const r = el("div", { class: "rich" }); renderRich(r, str(S.lib.changeSummary, 6000)); box.append(r); }
+    else {
+      const ul = el("ul", { style: "margin:0;padding-left:18px" });
+      for (const [id, idx] of Object.entries(ch.updated || {})) { const p = S.byId.get(id); if (p) ul.append(el("li", null, plink(p), ` ${idx.length} new entr${idx.length === 1 ? "y" : "ies"}`)); }
+      for (const id of ch.added || []) { const p = S.byId.get(id); if (p) ul.append(el("li", null, plink(p), " added")); }
+      for (const t of ch.removed || []) ul.append(el("li", { text: `${t} removed` }));
+      box.append(ul);
+    }
+    w.append(box);
+  }
+
+  // The full list, grouped by status (respects the search and filters on the left).
+  const { list } = results();
+  const tools = el("div", { class: "grouptools" },
+    el("button", { class: "btn", type: "button", text: "Copy list", onclick: () => copyText(statusListText(list)) }));
+  if (downloads) tools.append(el("button", { class: "btn", type: "button", text: "Download Word file", onclick: exportWord }));
+  w.append(tools);
+  const order = S.state ? STATES.filter(s => s.key === S.state) : STATES;
+  for (const s of order) {
+    const rows = list.filter(r => r.off.state === s.key);
+    if (!rows.length) continue;
+    const ul = el("ul", { class: "rows" });
+    for (const r of rows) {
+      let note;
+      if (s.key === "cancelled") note = el("span", { class: "note2" }, el("span", { class: "lbl", text: "Reason: " }), r.off.reason || "No reason recorded.");
+      else if (s.key === "progress") {
+        const det = r.b ? briefDetail(r.b.status) : "";
+        note = el("span", { class: "note2" }, det ? el("span", { class: "subtag", text: det }) : null, det ? " " : null,
+          r.b?.waitingOn ? `Waiting on ${str(r.b.waitingOn, 300)}` : r.b?.nextStep ? `Next: ${str(r.b.nextStep, 300)}` : (r.b?.summary ? str(r.b.summary, 300) : ""));
+      } else note = el("span", { class: "note2", text: r.b?.summary ? str(r.b.summary, 300) : "" });
+      ul.append(el("li", null, plink(r.p), el("span", { class: "datetag", style: "justify-self:start", text: r.p.lastDate ? fmtDate(r.p.lastDate) : "—" }), note));
+    }
+    w.append(el("section", { class: "group k-" + s.key }, el("h3", null, stateEl(s.key), el("span", { class: "n", text: rows.length })), ul));
+  }
+  if (!list.length) w.append(el("p", { class: "note", text: "No projects match the current filters." }));
+
+  if (sample) {
+    const sug = el("div", { class: "suggest" });
+    for (const q of SUGGESTED) sug.append(el("button", { class: "chip", type: "button", text: q, onclick: () => { openAsk("all"); askClaude(q); } }));
+    w.append(el("div", null, el("div", { class: "eyebrow", style: "margin-bottom:6px" }, ICON_SPARK(), "Ask Claude about all projects"), sug));
+  }
+  d.append(w);
+}
+const SUGGESTED = [
+  "What is waiting on purchasing, finance or a vendor?",
+  "What happened in the last 30 days?",
+  "Why were projects cancelled?",
+  "What should I follow up on this week?",
+];
+function plink(p) { return el("button", { class: "plink", type: "button", text: p.title, onclick: () => { closeDrawer(); select(p.id); } }); }
+function statusListText(list) {
+  const out = [`Parma lab projects (${todayLong()})`, ""];
+  for (const s of STATES) {
+    const rows = list.filter(r => r.off.state === s.key);
+    if (!rows.length) continue;
+    out.push(`${s.label.toUpperCase()} (${rows.length})`);
+    for (const r of rows) {
+      const date = r.p.lastDate ? ` [${fmtDate(r.p.lastDate)}]` : "";
+      const extra = s.key === "cancelled" ? ` - Reason: ${r.off.reason || "not recorded"}` : r.b?.waitingOn && s.key === "progress" ? ` - Waiting on ${r.b.waitingOn}` : "";
+      out.push(`- ${r.p.title}${date}${extra}`);
+    }
+    out.push("");
+  }
+  return out.join("\n");
+}
+
+/** Minimal, safe rendering of Claude's text: paragraphs, "- " lists, **bold**, [[Project]] links. */
+function renderRich(container, text) {
+  container.replaceChildren();
+  const lines = String(text || "").replace(/\r/g, "").split("\n");
+  let list = null, para = null;
+  const inline = (s) => {
+    const frag = document.createDocumentFragment();
+    for (const part of s.split(/(\*\*[^*]+\*\*|\[\[[^\]]+\]\])/g)) {
+      if (!part) continue;
+      if (part.startsWith("**") && part.endsWith("**")) frag.append(el("strong", { text: part.slice(2, -2) }));
+      else if (part.startsWith("[[") && part.endsWith("]]")) {
+        const name = part.slice(2, -2).trim(); const p = findProject(name);
+        frag.append(p ? plink(p) : el("strong", { text: name }));
+      } else frag.append(part.replace(/`/g, ""));
+    }
+    return frag;
+  };
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    const li = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    const h = line.match(/^\s*#{1,4}\s+(.*)$/);
+    if (li) { para = null; if (!list) { list = el(/^\s*\d/.test(line) ? "ol" : "ul"); container.append(list); } list.append(el("li", null, inline(li[1]))); }
+    else if (h) { list = para = null; container.append(el("h4", null, inline(h[1]))); }
+    else if (!line.trim()) { list = para = null; }
+    else { list = null; if (!para) { para = el("p"); container.append(para); } else para.append(" "); para.append(inline(line.trim())); }
+  }
+}
+function findProject(name) {
+  const n = norm(name);
+  return S.projects.find(p => norm(p.title) === n) || S.projects.find(p => norm(p.title).startsWith(n) || n.startsWith(norm(p.title))) || S.projects.find(p => norm(p.title).includes(n));
+}
+
+function projectLines(p) {
+  const lines = p.entries.map(e => "  ".repeat(e.l) + "- " + e.t);
+  for (const a of p.app) lines.push("- " + exportText(a.u) + " (added in app)");
+  return lines;
+}
+function projectText(p, withBrief) {
+  const off = officialFor(p);
+  const lines = [p.title, `Status: ${stateLabel(off.state)}${off.state === "cancelled" && off.reason ? " (Reason: " + off.reason + ")" : ""}`];
+  const b = withBrief && briefFor(p);
+  if (b) { lines.push(`Summary: ${b.summary}`); if (b.nextStep && off.state !== "cancelled") lines.push(`Next step: ${b.nextStep}`); if (b.waitingOn && off.state !== "cancelled") lines.push(`Waiting on: ${b.waitingOn}`); }
+  lines.push("", ...projectLines(p));
+  return lines.join("\n");
+}
+function logText(projects) {
+  return projects.map(p => {
+    const off = officialFor(p);
+    const st = off.manual ? `Status set by the team: ${stateLabel(off.state)}${off.state === "cancelled" ? ". Reason: " + off.reason : ""}` : "";
+    return `## ${p.title}\n${st ? st + "\n" : ""}` + projectLines(p).join("\n");
+  }).join("\n\n");
+}
+
+function copyText(t) {
+  try { navigator.clipboard.writeText(t).then(() => toast("Copied"), () => fallbackCopy(t)); } catch { fallbackCopy(t); }
+}
+function fallbackCopy(t) {
+  openDrawer("Copy text");
+  const ta = el("textarea", { style: "width:100%;min-height:60vh;font:13px/1.45 var(--f-mono);border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg)" });
+  ta.value = t; $("drawerBody").append(el("p", { class: "note", text: "Your browser blocked copying. The text is selected below; press Ctrl+C (or ⌘C)." }), ta);
+  setTimeout(() => { ta.focus(); ta.select(); }, 30);
+}
+let toastTimer;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 2600); }
+
+function setQuery(q) { S.q = q; $("q").value = q; select(null); renderList(); }
+function resetFilters() { S.q = ""; S.state = ""; S.person = ""; S.since = ""; $("q").value = ""; $("fPerson").value = ""; $("fSince").value = ""; renderChips(); renderList(); renderDetail(); }
+
+async function exportWord() {
+  if (!downloads || !S.projects.length) return;
+  try {
+    const blob = await buildDocx(S.projects);
+    const d = new Date();
+    const name = `Projects_${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}${String(d.getFullYear()).slice(-2)}.docx`;
+    await downloads.save({ filename: name, data: blob });
+  } catch (e) {
+    if (e?.code && /declin|cancel|dismiss/i.test(e.code)) return;
+    toast("The Word file couldn't be saved.");
+  }
+}
+
+/* ============================================================
+   Drawer
+   ============================================================ */
+let drawerKind = null;
+function openDrawer(title, kind) {
+  drawerKind = kind || null;
+  $("drawerTitle").textContent = title; $("drawerBody").replaceChildren(); $("drawerFoot").replaceChildren(); $("drawerFoot").hidden = true;
+  $("drawer").hidden = false; $("scrim").hidden = false;
+  setTimeout(() => $("drawerClose").focus(), 0);
+}
+function closeDrawer() { $("drawer").hidden = true; $("scrim").hidden = true; drawerKind = null; S.chat.ctl?.abort(); }
+
+/* ============================================================
+   Ask Claude (chat over the log)
+   ============================================================ */
+function sampleError(e) {
+  const c = e?.code;
+  if (c === "not_granted") return "Claude isn't allowed on this page. You can allow it from the page's permissions menu.";
+  if (c === "rate_limited") return "Claude is busy. Wait a minute and try again.";
+  if (c === "prompt_too_large") return "There's too much text to send at once. Try asking about one project.";
+  if (c === "cancelled") return "Stopped.";
+  if (c === "invalid_json") return "Claude's answer couldn't be read. Try again.";
+  return "Claude couldn't answer just now. Try again in a moment.";
+}
+function openAsk(scope) {
+  const p = S.selected && S.byId.get(S.selected);
+  const want = scope === "project" && p ? "project:" + p.id : (scope === "all" ? "all" : S.chat.scope);
+  if (want !== S.chat.scope) { S.chat.scope = want; S.chat.turns = []; }
+  openDrawer("Ask Claude", "ask");
+  renderAsk();
+}
+function chatScopeProjects() {
+  if (S.chat.scope.startsWith("project:")) { const p = S.byId.get(S.chat.scope.slice(8)); return p ? [p] : S.projects; }
+  return S.projects;
+}
+function renderAsk() {
+  const body = $("drawerBody"), foot = $("drawerFoot");
+  body.replaceChildren(); foot.replaceChildren(); foot.hidden = false;
+  const cur = S.selected && S.byId.get(S.selected);
+  const scope = el("div", { class: "scope" }, el("span", { class: "note", text: "Asking about:" }),
+    el("button", { class: "chip", type: "button", "aria-pressed": String(S.chat.scope === "all"), text: "All projects", onclick: () => { S.chat.scope = "all"; S.chat.turns = []; renderAsk(); } }),
+    cur ? el("button", { class: "chip", type: "button", "aria-pressed": String(S.chat.scope === "project:" + cur.id), text: cur.title, onclick: () => { S.chat.scope = "project:" + cur.id; S.chat.turns = []; renderAsk(); } }) : null);
+  body.append(scope);
+  if (!S.chat.turns.length) {
+    body.append(el("p", { class: "note", text: "Claude reads the current project file, the updates added here and each project's status. Project names in answers link to the project." }));
+    const sug = el("div", { class: "suggest" });
+    const qs = S.chat.scope === "all" ? SUGGESTED : ["Where does this project stand?", "What is it waiting on, and since when?", "Write a two-line status update for my manager."];
+    for (const q of qs) sug.append(el("button", { class: "chip", type: "button", text: q, onclick: () => askClaude(q) }));
+    body.append(sug);
+  }
+  for (const t of S.chat.turns) {
+    if (t.role === "user") body.append(el("div", { class: "msg q", text: t.content }));
+    else { const m = el("div", { class: "msg a rich" }); renderRich(m, t.content); body.append(m); }
+  }
+  if (S.chat.busy) body.append(el("div", { class: "msg a rich thinking", id: "liveAnswer", text: "Thinking…" }));
+  if (S.chat.error) body.append(el("p", { class: "err", text: S.chat.error }));
+  const input = el("input", { id: "askInput", type: "text", placeholder: "Ask a question about the projects", autocomplete: "off" });
+  const form = el("form", { class: "ask-form", onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); if (v) askClaude(v); } }, input,
+    S.chat.busy ? el("button", { class: "btn", type: "button", text: "Stop", onclick: () => S.chat.ctl?.abort() }) : el("button", { class: "btn primary", type: "submit", text: "Ask" }));
+  foot.append(form);
+  if (S.chat.turns.length) foot.append(el("button", { class: "btn ghost", type: "button", style: "align-self:flex-start", text: "Start a new conversation", onclick: () => { S.chat.turns = []; S.chat.error = ""; renderAsk(); } }));
+  body.scrollTop = body.scrollHeight;
+  if (!S.chat.busy) setTimeout(() => input.focus(), 0);
+}
+async function askClaude(q) {
+  if (!sample || S.chat.busy) return;
+  const projects = chatScopeProjects();
+  const one = projects.length === 1 && S.chat.scope !== "all";
+  const rules = [
+    `You answer questions about a test lab team's running project log (a Word file named "${S.lib?.fileName || "project file"}", last uploaded ${S.lib ? fmtWhen(S.lib.uploadedAt) : "recently"}, plus updates the team added in an app). Today is ${todayLong()}.`,
+    "Use only the log below. Entries under a project are not always in date order; dates are written m/d/yy, usually at the end of an entry. Lines marked (added in app) are the newest updates. A \"Status set by the team\" line is authoritative.",
+    "When you name a project, write its exact title in double square brackets, for example [[Test stand upgrade]], so the app can link to it.",
+    "Be concise and practical. Use short paragraphs or bullet lists that start with \"- \". Use **bold** sparingly. If the log does not say, say so plainly.",
+    one ? "The question is about this one project." : `The log has ${projects.length} projects.`,
+    "", "<project_log>", logText(projects), "</project_log>",
+  ].join("\n");
+  S.chat.turns.push({ role: "user", content: q });
+  S.chat.busy = true; S.chat.error = ""; renderAsk();
+  const ctl = S.chat.ctl = new AbortController();
+  const recent = S.chat.turns.slice(-12);
+  while (recent.length && recent[0].role === "assistant") recent.shift();
+  const input = [{ role: "user", content: rules }, ...recent.map(t => ({ role: t.role, content: t.content }))];
+  try {
+    const { text } = await sample(input, { cache: false, signal: ctl.signal, onText: ({ text }) => { const m = $("liveAnswer"); if (m) { m.classList.remove("thinking"); renderRich(m, text); } } });
+    S.chat.turns.push({ role: "assistant", content: text });
+  } catch (e) {
+    if (e?.text) S.chat.turns.push({ role: "assistant", content: e.text });
+    else S.chat.turns.pop();
+    if (e?.code !== "cancelled") S.chat.error = sampleError(e);
+  } finally {
+    S.chat.busy = false; S.chat.ctl = null;
+    if (drawerKind === "ask") renderAsk();
+  }
+}
+
+/* ============================================================
+   Claude summaries (background)
+   ============================================================ */
+function setPill(text) { $("aiPill").hidden = !text; $("aiPillText").textContent = text || ""; }
+
+async function runBriefs(projects, opts = {}) {
+  if (!sample || S.ai.busy || !projects.length) return;
+  S.ai.busy = true; renderBanner(); renderDetail();
+  const CHUNK = 8; let done = 0, failed = null;
+  try {
+    for (let i = 0; i < projects.length; i += CHUNK) {
+      const part = projects.slice(i, i + CHUNK);
+      setPill(projects.length === 1 ? "Claude is updating the summary" : `Claude is summarizing ${done + 1}–${done + part.length} of ${projects.length}`);
+      const prompt = [
+        `You help a test lab team understand their running project log. Today is ${todayLong()}.`,
+        "Below are projects from the log. Each has an id, a title and its log entries in file order, then any newer updates the team added in an app (marked \"added in app\"). Entries are NOT always in date order; dates are written m/d/yy. Indented entries are details of the entry above. A \"Status set by the team\" line is authoritative.",
+        "",
+        "For EACH project return one object:",
+        '{"id": "<id as given>", "status": "Complete" | "In progress" | "Waiting" | "On hold" | "Not started" | "Cancelled", "summary": "<at most 2 sentences on where it stands now>", "nextStep": "<the next concrete action, or empty string>", "waitingOn": "<who or what it is waiting on, or empty string>", "cancelReason": "<if Cancelled: one sentence on why, else empty string>", "people": ["<first and last names of people named in the entries, as written>"], "tags": ["<2 to 4 short topic keywords, e.g. vendor names, equipment, part numbers>"]}',
+        "",
+        "Use \"Waiting\" when progress depends on someone else (a vendor, an approval, parts, IT, another department). Use \"Complete\" only if the log says the work is done. Use \"Cancelled\" if the work was dropped, abandoned or closed without being finished, and say why in cancelReason. Use \"On hold\" if it was paused or deferred. If the team set a status, use it. Base everything only on the entries.",
+        "Reply with only a JSON array with one object per project.",
+        "",
+        part.map(p => `### id: ${p.id}\nTitle: ${p.title}\n` + (() => { const off = officialFor(p); return off.manual ? `Status set by the team: ${stateLabel(off.state)}${off.state === "cancelled" ? ". Reason: " + off.reason : ""}\n` : ""; })()
+          + ((p.entries.length || p.app.length) ? projectLines(p).join("\n") : "(no entries)")).join("\n\n"),
+      ].join("\n");
+      let arr;
+      try { arr = await sample.json(prompt); }
+      catch (e) { failed = e; break; }
+      if (!Array.isArray(arr)) continue;
+      for (const o of arr) {
+        const p = part.find(x => x.id === o?.id) || part.find(x => norm(x.title) === norm(String(o?.title || "")));
+        if (!p) continue;
+        const cur = S.byId.get(p.id) || p;
+        const rec = {
+          hash: cur.fullHash, title: p.title,
+          status: str(o.status || "In progress", 40),
+          summary: str(o.summary, 800), nextStep: str(o.nextStep, 500), waitingOn: str(o.waitingOn, 300), cancelReason: str(o.cancelReason, 500),
+          people: (Array.isArray(o.people) ? o.people : []).map(v => str(v, 80)).filter(Boolean).slice(0, 12),
+          tags: (Array.isArray(o.tags) ? o.tags : []).map(v => str(v, 60)).filter(Boolean).slice(0, 6),
+          generatedAt: new Date().toISOString(),
+        };
+        S.briefs = { ...S.briefs, [p.id]: rec };
+        if (S.mode === "shared" && db) { try { await db.doc("briefs/" + p.id).set(rec); } catch (e) { if (e?.code === "invalid_argument") S.canWriteBriefs = false; } }
+      }
+      done += part.length;
+      renderChips(); renderPeople(); renderList(); renderDetail();
+    }
+  } finally {
+    S.ai.busy = false; setPill("");
+    renderAll(); renderBanner();
+    if (failed) toast(sampleError(failed));
+    else if (!opts.quiet) toast(`Claude summarized ${done} project${done === 1 ? "" : "s"}`);
+  }
+}
+
+async function runChangeSummary(versionId, lib) {
+  if (!sample) return;
+  const ch = lib.changes; if (!ch) return;
+  const byId = new Map(lib.projects.map(p => [p.id, p]));
+  const parts = [];
+  for (const [id, idx] of Object.entries(ch.updated || {})) { const p = byId.get(id); if (p && idx.length) parts.push(`## ${p.title}\n` + idx.map(i => "- " + p.entries[i].t).join("\n")); }
+  for (const id of ch.added || []) { const p = byId.get(id); if (p) parts.push(`## ${p.title} (new project)\n` + p.entries.map(e => "- " + e.t).join("\n")); }
+  if (ch.removed?.length) parts.push("## Projects no longer in the file\n" + ch.removed.map(t => "- " + t).join("\n"));
+  if (!parts.length) return;
+  setPill("Claude is writing “What's new”");
+  try {
+    const { text } = await sample([
+      `A new version of a test lab team's project log was uploaded. Today is ${todayLong()}.`,
+      "Below are only the entries that are new compared with the previous version, grouped by project, plus projects added or removed.",
+      "Write 3 to 7 short bullet points (each starting with \"- \") telling the team what changed and anything that needs attention. Put project titles in double square brackets exactly as written, like [[Test stand upgrade]]. No preamble, no closing line.",
+      "", parts.join("\n\n").slice(0, 120000),
+    ].join("\n"));
+    if (S.mode === "shared" && db) {
+      await db.doc("library/current").update({ changeSummary: text }).catch(() => {});
+      await db.doc("versionIndex/" + versionId).update({ changeSummary: text }).catch(() => {});
+    } else if (S.lib) { S.lib = { ...S.lib, changeSummary: text }; renderDetail(); }
+  } catch (e) { if (e?.code !== "cancelled") toast(sampleError(e)); }
+  finally { setPill(""); }
+}
+
+/* ============================================================
+   Upload a new version of the Word file
+   ============================================================ */
+function dropZone() {
+  const z = el("div", { class: "drop" },
+    el("p", { style: "margin:0 0 10px", text: "Drop the .docx file here, or" }),
+    el("button", { class: "btn primary", type: "button", text: "Choose file", onclick: () => $("fileInput").click() }),
+    el("p", { class: "note", style: "margin:10px 0 0", text: "Read in your browser. Nothing is saved until you choose to publish it." }));
+  z.addEventListener("dragover", (e) => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", (e) => { e.preventDefault(); z.classList.remove("over"); const f = e.dataTransfer?.files?.[0]; if (f) handleFile(f); });
+  return z;
+}
+function openUpload() {
+  openDrawer("Upload new version", "upload");
+  const body = $("drawerBody");
+  body.append(el("p", { style: "margin:0", text: "Choose the latest copy of the project log. You'll see what changed before anything is replaced. Updates and statuses added in this app are kept." }), dropZone());
+  if (S.mode === "shared" && !S.canPublish) body.append(el("p", { class: "note", text: "You can preview a file here. Only people with edit access can replace the shared version." }));
+}
+
+function diffProjects(oldList, newList) {
+  const old = new Map((oldList || []).map(p => [p.id, p]));
+  const added = [], updated = {}, removed = [];
+  for (const p of newList) {
+    const o = old.get(p.id);
+    if (!o) { added.push(p.id); continue; }
+    if (o.hash === p.hash) continue;
+    const seen = new Set(o.entries.map(e => e.t));
+    const idx = []; p.entries.forEach((e, i) => { if (!seen.has(e.t)) idx.push(i); });
+    updated[p.id] = idx;
+  }
+  const ids = new Set(newList.map(p => p.id));
+  for (const o of oldList || []) if (!ids.has(o.id)) removed.push(o.title);
+  return { added, updated, removed };
+}
+
+let pending = null;
+async function handleFile(file) {
+  if (drawerKind !== "upload") openUpload();
+  const body = $("drawerBody"), foot = $("drawerFoot");
+  body.replaceChildren(el("p", { class: "note", text: `Reading ${file.name}…` }));
+  if (!/\.docx$/i.test(file.name)) { body.replaceChildren(el("p", { class: "err", text: "Choose a Word .docx file. Older .doc files need to be saved as .docx in Word first." }), dropZone()); return; }
+  let projects;
+  try { projects = await parseDocx(await file.arrayBuffer()); }
+  catch (e) { body.replaceChildren(el("p", { class: "err", text: e.message || "The file couldn't be read." }), dropZone()); return; }
+  if (!projects.length) { body.replaceChildren(el("p", { class: "err", text: "No projects were found. Projects should be bold top-level bullets, with their updates as bullets underneath." }), dropZone()); return; }
+  const changes = S.lib ? diffProjects(S.lib.projects, projects) : null;
+  const entryCount = projects.reduce((a, p) => a + p.entries.length, 0);
+  const record = { fileName: file.name, projects, projectCount: projects.length, entryCount, changes };
+  const size = new Blob([JSON.stringify(record)]).size;
+  pending = record;
+
+  body.replaceChildren();
+  body.append(el("div", { class: "stats" },
+    el("div", { class: "stat" }, el("b", { text: projects.length }), el("span", { text: "projects" })),
+    el("div", { class: "stat" }, el("b", { text: entryCount }), el("span", { text: "log entries" }))));
+  body.append(el("p", { style: "margin:0" }, el("span", { class: "fname", text: file.name })));
+  const dv = el("div", { class: "diff" });
+  const upd = Object.entries(changes?.updated || {});
+  if (!S.lib) dv.append(el("p", { class: "note", text: "This will be the first version." }));
+  else if (!changes.added.length && !changes.removed.length && !upd.length) dv.append(el("p", { text: "No changes compared with the current version." }));
+  else {
+    const sec = (h, items) => { if (items.length) dv.append(el("div", null, el("h4", { text: h }), el("ul", null, items.map(t => el("li", { text: t }))))); };
+    sec(`Updated (${upd.length})`, upd.map(([id, idx]) => `${projects.find(p => p.id === id).title}: ${idx.length ? idx.length + " new entr" + (idx.length === 1 ? "y" : "ies") : "entries edited or removed"}`));
+    sec(`New projects (${changes.added.length})`, changes.added.map(id => projects.find(p => p.id === id).title));
+    sec(`No longer in the file (${changes.removed.length})`, changes.removed);
+  }
+  body.append(dv);
+  foot.hidden = false; foot.replaceChildren();
+  const err = el("p", { class: "err", hidden: true });
+  if (size > 240000) { err.hidden = false; err.textContent = "This file has more text than can be saved for everyone (about 240 KB). You can still view it on this device."; }
+  const row = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" });
+  if (S.mode === "shared" && S.canPublish && size <= 240000) row.append(el("button", { class: "btn primary", type: "button", id: "btnPublish", text: "Replace for everyone", onclick: (e) => publishVersion(e.currentTarget, err) }));
+  row.append(el("button", { class: "btn", type: "button", text: S.mode === "shared" ? "Preview on this device only" : "Open on this device", onclick: () => useLocally(record) }));
+  row.append(el("button", { class: "btn ghost", type: "button", text: "Cancel", onclick: closeDrawer }));
+  foot.append(row, err);
+  if (S.mode === "shared" && S.canPublish) foot.append(el("p", { class: "note", style: "margin:0", text: "Replacing keeps the old version in Versions, so it can be restored. Claude then summarizes the projects that changed." }));
+}
+
+function useLocally(record) {
+  S.mode = "local"; unsubscribeAll();
+  S.localReason = db ? "You're previewing an uploaded file on this device only. Changes you make here aren't saved. Reload the page to go back to the shared version." : (S.localReason || "");
+  S.canWrite = true; S.canWriteBriefs = false;
+  setLibrary({ ...record, uploadedAt: new Date().toISOString(), uploadedBy: null, importedBy: "you" });
+  closeDrawer(); select(null); renderAll(); renderBanner();
+  const stale = S.projects.filter(p => !S.briefs[p.id] || S.briefs[p.id].hash !== p.fullHash);
+  if (sample && stale.length) runBriefs(stale);
+}
+
+async function publishVersion(btn, err) {
+  if (!pending || !db) return;
+  btn.disabled = true; btn.textContent = "Saving…"; err.hidden = true;
+  const versionId = "v" + Date.now().toString(36);
+  const rec = { ...pending, versionId, uploadedAt: new Date().toISOString(), uploadedBy: S.myId || null, changeSummary: "" };
+  try {
+    await db.doc("versions/" + versionId).set(rec);
+    await db.doc("versionIndex/" + versionId).set({ versionId, fileName: rec.fileName, uploadedAt: rec.uploadedAt, uploadedBy: rec.uploadedBy, projectCount: rec.projectCount, entryCount: rec.entryCount,
+      added: rec.changes?.added.length || 0, removed: rec.changes?.removed.length || 0, updated: Object.keys(rec.changes?.updated || {}).length });
+    await db.doc("library/current").set(rec);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Replace for everyone"; err.hidden = false;
+    err.textContent = e?.code === "quota_exceeded" ? "Storage is full. Delete old versions in Versions, then try again."
+      : e?.code === "invalid_argument" ? "You don't have permission to replace the shared file, or it is too large to save." : "The file couldn't be saved. Check your connection and try again.";
+    return;
+  }
+  pending = null; closeDrawer(); toast("New version published");
+  setLibrary(rec); select(null); renderAll();
+  pruneVersions().catch(() => {});
+  const changed = S.projects.filter(p => !S.briefs[p.id] || S.briefs[p.id].hash !== p.fullHash);
+  if (sample) { await runBriefs(changed); await runChangeSummary(versionId, rec); }
+}
+async function pruneVersions() {
+  const KEEP = 15;
+  const snap = await db.collection("versionIndex").orderBy("uploadedAt", "desc").get();
+  for (const d of snap.docs.slice(KEEP)) { await db.doc("versions/" + d.id).delete(); await db.doc("versionIndex/" + d.id).delete(); }
+}
+
+/* ============================================================
+   Version history
+   ============================================================ */
+async function openHistory() {
+  openDrawer("Versions", "history");
+  const body = $("drawerBody");
+  body.append(el("p", { class: "note", text: "Loading versions…" }));
+  let snap;
+  try { snap = await db.collection("versionIndex").orderBy("uploadedAt", "desc").limit(30).get(); }
+  catch { body.replaceChildren(el("p", { class: "err", text: "Versions couldn't be loaded. Try again in a moment." })); return; }
+  if (drawerKind !== "history") return;
+  await ensureNames(snap.docs.map(d => d.data().uploadedBy).filter(Boolean));
+  body.replaceChildren(el("p", { style: "margin:0", text: "Each upload of the Word file is kept here. Restoring makes an older file the current version for everyone. Updates and statuses added in the app are not affected." }));
+  const ul = el("ul", { class: "hist" });
+  for (const d of snap.docs) {
+    const v = d.data(); const isCur = v.versionId === S.lib?.versionId;
+    const who = v.uploadedBy ? nameOf(v.uploadedBy) : str(v.importedBy, 40);
+    const actions = el("div");
+    if (isCur) actions.append(el("span", { class: "status s-complete", text: "Current" }));
+    else if (S.canPublish) {
+      const b = el("button", { class: "btn", type: "button", text: "Restore" });
+      b.onclick = async () => {
+        if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirm restore"; b.classList.add("primary"); return; }
+        b.disabled = true; b.textContent = "Restoring…";
+        try {
+          const full = await db.doc("versions/" + v.versionId).get();
+          if (!full.exists) throw new Error();
+          const rec = { ...full.data(), changes: diffProjects(S.lib?.projects, full.data().projects), changeSummary: "" };
+          await db.doc("library/current").set(rec);
+          closeDrawer(); toast("Version restored"); setLibrary(rec); select(null); renderAll();
+        } catch { b.disabled = false; b.textContent = "Restore"; toast("That version couldn't be restored."); }
+      };
+      actions.append(b);
+    }
+    ul.append(el("li", null, el("div", null, el("div", { class: "mono", style: "font-size:13px;overflow-wrap:anywhere", text: str(v.fileName, 200) }),
+      el("div", { class: "when", text: `${fmtWhen(v.uploadedAt)}${who ? " · " + who : ""} · ${v.projectCount} projects` + (v.updated || v.added || v.removed ? ` · ${v.updated || 0} updated, ${v.added || 0} new, ${v.removed || 0} removed` : "") })), actions));
+  }
+  if (!snap.docs.length) ul.append(el("li", { class: "note", text: "No versions saved yet." }));
+  body.append(ul);
+}
+
+/* ============================================================
+   Startup and data wiring
+   ============================================================ */
+let unsubs = [];
+function unsubscribeAll() { unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; }
+
+async function start() {
+  renderAll();
+  const api = window.claude;
+  if (!api || typeof api.use !== "function") { goLocal("Open this page in Claude to share uploads with your team and use Claude's summaries. You can still upload the file, search it and try out updates here; nothing is saved."); return; }
+  [db, user, sample, downloads] = await Promise.all(["db", "user", "sample", "downloads"].map(n => api.use(n).catch(() => null)));
+  if (!db) { goLocal("Sign in to Claude to see the team's shared project file. You can still upload a copy and search it on this device; nothing is saved."); return; }
+  try { S.myId = (await user?.id()) || null; } catch { S.myId = null; }
+  try { S.canPublish = !!(await user?.canEdit()); } catch { S.canPublish = false; }
+  try { const w = await user?.can("data.write"); S.canWrite = S.canWriteBriefs = w !== false; } catch { S.canWrite = S.canWriteBriefs = true; }
+  $("btnUpload").replaceChildren(svgIcon("M12 16V4M6 10l6-6 6 6M4 20h16"), S.canPublish ? "Upload new version" : "Preview a file");
+
+  const timer = setTimeout(() => { if (S.mode === "loading") { S.slow = true; renderBanner(); } }, 10000);
+  unsubs.push(db.doc("library/current").onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) { clearTimeout(timer); S.slow = false; }
+    if (S.mode === "local") return;
+    if (snap.exists) { S.mode = "shared"; setLibrary(snap.data()); ensureNames([S.lib.uploadedBy]); }
+    else if (!snap.metadata.fromCache) { S.mode = "empty"; setLibrary(null); }
+    applyHash(); renderAll(); renderBanner();
+  }, () => { clearTimeout(timer); if (S.mode === "loading") { S.mode = "empty"; renderAll(); renderBanner(); } }));
+  unsubs.push(db.collection("briefs").onSnapshot((snap) => {
+    if (S.mode === "local") return;
+    const m = {}; for (const d of snap.docs) m[d.id] = d.data();
+    S.briefs = m; renderChips(); renderPeople(); renderList(); renderDetail(); renderBanner();
+  }, () => {}));
+  unsubs.push(db.collection("status").onSnapshot((snap) => {
+    if (S.mode === "local") return;
+    const m = {}; for (const d of snap.docs) m[d.id] = d.data();
+    S.statuses = m; ensureNames(Object.values(m).map(s => s.by)); renderChips(); renderList(); renderDetail();
+  }, () => {}));
+  unsubs.push(db.collection("updates").onSnapshot((snap) => {
+    if (S.mode === "local") return;
+    S.appUpdates = snap.docs.map(d => { const x = d.data(); return { id: d.id, projectId: str(x.projectId, 200), t: str(x.t, 2000), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : "", by: x.by || null, at: str(x.at, 40), kind: x.kind === "status" ? "status" : undefined }; })
+      .filter(u => u.projectId && u.t);
+    ensureNames(S.appUpdates.map(u => u.by));
+    derive(); renderList(); renderDetail(); renderBanner();
+  }, () => {}));
+}
+function goLocal(reason) { S.mode = "local"; S.localReason = reason; S.canWrite = true; renderAll(); renderBanner(); }
+function applyHash() {
+  const h = decodeURIComponent(location.hash || "");
+  if (h.startsWith("#p-")) { const id = h.slice(3); if (S.byId.has(id) && S.selected !== id) { S.selected = id; $("bench").classList.add("show-detail"); } }
+}
+
+/* Events */
+let qTimer;
+$("q").addEventListener("input", (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.q = e.target.value; S.showAllLog = true; renderList(); renderDetail(); }, 120); });
+$("qClear").addEventListener("click", () => { setQuery(""); $("q").focus(); });
+$("fPerson").addEventListener("change", (e) => { S.person = e.target.value; renderList(); if (!S.selected) renderDetail(); });
+$("fSince").addEventListener("change", (e) => { S.since = e.target.value; renderList(); if (!S.selected) renderDetail(); });
+$("fSort").addEventListener("change", (e) => { S.sort = e.target.value; renderList(); if (!S.selected) renderDetail(); try { localStorage.setItem("pf-sort", e.target.value); } catch {} });
+$("resetFilters").addEventListener("click", resetFilters);
+$("showAll").addEventListener("click", () => select(null));
+$("btnUpload").addEventListener("click", openUpload);
+$("btnHistory").addEventListener("click", openHistory);
+$("btnExport").addEventListener("click", exportWord);
+$("btnAsk").addEventListener("click", () => openAsk(S.selected ? "project" : "all"));
+$("drawerClose").addEventListener("click", closeDrawer);
+$("scrim").addEventListener("click", closeDrawer);
+$("fileInput").addEventListener("change", (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) handleFile(f); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("drawer").hidden) closeDrawer();
+  else if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) { e.preventDefault(); $("q").focus(); }
+});
+document.addEventListener("dragover", (e) => { if (e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); handleFile(f); } });
+window.addEventListener("hashchange", () => { applyHash(); renderList(); renderDetail(); });
+try { const s = localStorage.getItem("pf-sort"); if (s) { S.sort = s; $("fSort").value = s; } } catch {}
+
+start();
+</script>

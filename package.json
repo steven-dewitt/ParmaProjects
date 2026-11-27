@@ -1,0 +1,12 @@
+{
+  "name": "parma-project-finder",
+  "private": true,
+  "description": "Browser app for searching the Parma lab project log, tracking status and adding updates.",
+  "scripts": {
+    "test": "node tests/smoke.js"
+  },
+  "devDependencies": {
+    "jszip": "^3.10.1",
+    "playwright": "1.63.0"
+  }
+}
