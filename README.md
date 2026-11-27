@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="72" alt="">
+
 # Parma Lab Project Finder
 
 A browser app for the Parma lab's running project log (the Word file of projects and their bullet-point updates). It runs as a claude.ai artifact, so nobody installs anything.
@@ -20,6 +22,8 @@ Each project is a **bold top-level bullet** (or a heading). Its updates are bull
 
 - `project-finder.html` – the whole app. It is the artifact's page content (the artifact host adds the `<html>`/`<head>` wrapper).
 - `tests/smoke.js` – headless-browser test that uses invented sample projects only.
+- `assets/logo.svg` – the app logo: a round-bottom flask that doubles as a magnifying glass. It is also inlined in the page header and used as the favicon.
+- `assets/thumbnail.png` – the artifact's gallery card picture. Publish it alongside the page as `thumb.png`.
 
 ## Where the data lives
 

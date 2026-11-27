@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">Parma Lab Project Finder</title>
+  <defs>
+    <clipPath id="bulb"><circle cx="29" cy="35" r="12.6"/></clipPath>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#0d5f78"/>
+  <!-- liquid with a wave, inside the bulb -->
+  <g clip-path="url(#bulb)">
+    <path d="M14 37.5 q3.75 -3 7.5 0 t7.5 0 t7.5 0 t7.5 0 V60 H14 Z" fill="#7fd0e6"/>
+    <circle cx="24.5" cy="43" r="2.3" fill="#ffffff" opacity=".9"/>
+    <circle cx="31.5" cy="45.5" r="1.6" fill="#ffffff" opacity=".85"/>
+    <circle cx="34" cy="40.6" r="1.2" fill="#ffffff" opacity=".8"/>
+  </g>
+  <!-- the round-bottom flask doubles as a magnifying lens -->
+  <path d="M25 10 V21.35 A15 15 0 1 0 33 21.35 V10" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M21.5 10 H36.5" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M39.8 45.8 L50.5 56.5" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round"/>
+  <!-- glint on the lens -->
+  <path d="M19.6 31.5 A10 10 0 0 1 23.8 26.4" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+  <!-- a bubble rising in the neck -->
+  <circle cx="29" cy="16" r="1.4" fill="#7fd0e6"/>
+</svg>

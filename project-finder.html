@@ -1,5 +1,7 @@
 <title>Parma Lab Project Finder</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' role='img' aria-labelledby='t'%3E%3Ctitle id='t'%3EParma Lab Project Finder%3C/title%3E%3Cdefs%3E%3CclipPath id='bulb'%3E%3Ccircle cx='29' cy='35' r='12.6'/%3E%3C/clipPath%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%230d5f78'/%3E%3C%21-- liquid with a wave%2C inside the bulb --%3E%3Cg clip-path='url%28%23bulb%29'%3E%3Cpath d='M14 37.5 q3.75 -3 7.5 0 t7.5 0 t7.5 0 t7.5 0 V60 H14 Z' fill='%237fd0e6'/%3E%3Ccircle cx='24.5' cy='43' r='2.3' fill='%23ffffff' opacity='.9'/%3E%3Ccircle cx='31.5' cy='45.5' r='1.6' fill='%23ffffff' opacity='.85'/%3E%3Ccircle cx='34' cy='40.6' r='1.2' fill='%23ffffff' opacity='.8'/%3E%3C/g%3E%3C%21-- the round-bottom flask doubles as a magnifying lens --%3E%3Cpath d='M25 10 V21.35 A15 15 0 1 0 33 21.35 V10' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M21.5 10 H36.5' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M39.8 45.8 L50.5 56.5' stroke='%23ffffff' stroke-width='6.5' stroke-linecap='round'/%3E%3C%21-- glint on the lens --%3E%3Cpath d='M19.6 31.5 A10 10 0 0 1 23.8 26.4' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' opacity='.7'/%3E%3C%21-- a bubble rising in the neck --%3E%3Ccircle cx='29' cy='16' r='1.4' fill='%237fd0e6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -68,7 +70,8 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 
 /* Header */
 .top { max-width: 1320px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-block: 18px 14px; }
-.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand .logo { width: 34px; height: 34px; flex: none; }
 .brand h1 { margin: 0; font: 750 24px/1.1 var(--f-display); font-stretch: 82%; letter-spacing: -.01em; }
 .fileinfo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); min-width: 0; }
 .fname { font-family: var(--f-mono); font-size: 12.5px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; overflow-wrap: anywhere; }
@@ -266,7 +269,12 @@ button.stat:hover { border-color: var(--ink-3); }
 </style>
 
 <header class="top">
-  <div class="brand"><h1>Parma Lab Project Finder</h1></div>
+  <div class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+    <defs><clipPath id="pfBulb"><circle cx="29" cy="35" r="12.6"/></clipPath></defs>
+    <rect width="64" height="64" rx="15" fill="#0d5f78"/>
+    <g clip-path="url(#pfBulb)"><path d="M14 37.5 q3.75 -3 7.5 0 t7.5 0 t7.5 0 t7.5 0 V60 H14 Z" fill="#7fd0e6"/><circle cx="24.5" cy="43" r="2.3" fill="#fff" opacity=".9"/><circle cx="31.5" cy="45.5" r="1.6" fill="#fff" opacity=".85"/><circle cx="34" cy="40.6" r="1.2" fill="#fff" opacity=".8"/></g>
+    <path d="M25 10 V21.35 A15 15 0 1 0 33 21.35 V10" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M21.5 10 H36.5" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M39.8 45.8 L50.5 56.5" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/><path d="M19.6 31.5 A10 10 0 0 1 23.8 26.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/><circle cx="29" cy="16" r="1.4" fill="#7fd0e6"/>
+  </svg><h1>Parma Lab Project Finder</h1></div>
   <div class="fileinfo" id="fileinfo"><span>Loading project file…</span></div>
   <div class="actions">
     <span class="ai-pill" id="aiPill" hidden><span class="dot"></span><span id="aiPillText"></span></span>
