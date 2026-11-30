@@ -253,6 +253,11 @@ button.stat:hover { border-color: var(--ink-3); }
 .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .hist li { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
 .hist .when { font-size: 13px; color: var(--ink-3); }
+.opts { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.opts legend { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); padding: 0 4px; }
+.opt { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.opt input { margin-top: 3px; flex: none; }
+.opts select { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 8px; font-size: 14px; align-self: flex-start; }
 .toast { position: fixed; left: 50%; translate: -50% 0; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 6px; font-size: 14px; z-index: 60; box-shadow: var(--shadow); max-width: calc(100% - 32px); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -282,7 +287,7 @@ button.stat:hover { border-color: var(--ink-3); }
   <div class="actions">
     <span class="ai-pill" id="aiPill" hidden><span class="dot"></span><span id="aiPillText"></span></span>
     <button class="btn" id="btnAsk" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Ask Claude</button>
-    <button class="btn" id="btnHistory" type="button" hidden>Versions</button>
+    <button class="btn" id="btnPrint" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>Print list</button>
     <button class="btn" id="btnExport" type="button" hidden>Download Word file</button>
     <button class="btn primary" id="btnUpload" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Upload new version</button>
   </div>
@@ -528,15 +533,15 @@ function briefDetail(s) {
    State
    ============================================================ */
 const S = {
-  mode: "loading",          // loading | shared | local | empty
+  mode: "loading",          // loading | saved | local | empty
   lib: null,                // current version record (from the Word file)
   projects: [], byId: new Map(),
   briefs: {},               // id -> Claude summary
   statuses: {},             // id -> status set by a person
   appUpdates: [],           // updates added in the app
-  names: {},                // user id -> display name
   myId: null,
-  canPublish: false, canWrite: false, canWriteBriefs: false,
+  canWrite: false,
+  printOpts: { scope: "all", summaries: true, logs: false, paper: "letter" },
   q: "", state: "", person: "", since: "", sort: "doc",
   selected: null, showAllLog: true,
   ai: { busy: false },
@@ -544,6 +549,7 @@ const S = {
   ui: { cancelFor: null, cancelDraft: "", completeFor: null, completeDraft: "", dateDraft: {}, updDraft: {}, confirmDel: null, saving: false },
 };
 let db = null, user = null, sample = null, downloads = null;
+let refs = null;   // this person's private saved data (data/users/<id>/...)
 
 function setLibrary(lib) { S.lib = lib; derive(); }
 function derive() {
@@ -592,16 +598,6 @@ function statusSentence(off) {
 }
 function changesFor(id) { const u = S.lib?.changes?.updated?.[id]; return Array.isArray(u) ? new Set(u) : null; }
 function isAdded(id) { return !!S.lib?.changes?.added?.includes(id); }
-const nameOf = (id) => (id && S.names[id]) || (id && id === S.myId ? "you" : "a teammate");
-async function ensureNames(ids) {
-  if (!user) return;
-  const want = [...new Set(ids.filter(id => id && !(id in S.names)))];
-  if (!want.length) return;
-  for (const id of want) S.names[id] = "";
-  try { const ps = await user.profiles(want); for (const id of want) S.names[id] = ps?.[id]?.name || ""; } catch {}
-  renderHeader(); renderDetail();
-}
-
 /* ============================================================
    Filtering
    ============================================================ */
@@ -657,22 +653,22 @@ function renderAll() { renderHeader(); renderChips(); renderPeople(); renderList
 
 function renderHeader() {
   const fi = $("fileinfo"); fi.replaceChildren();
-  $("btnHistory").hidden = S.mode !== "shared";
+  const files = canSaveFiles() && S.projects.length > 0;
   $("btnAsk").hidden = !sample || !S.projects.length;
-  $("btnExport").hidden = !downloads || !S.projects.length;
+  $("btnExport").hidden = !files;
+  $("btnPrint").hidden = !files;
   if (S.mode === "loading") { fi.append(el("span", { text: "Loading project file…" })); return; }
   if (!S.lib) { fi.append(el("span", { text: "No project file yet" })); return; }
   fi.append(el("span", { class: "fname", text: S.lib.fileName || "Project file" }));
-  const who = S.lib.uploadedBy ? nameOf(S.lib.uploadedBy) : (S.lib.importedBy || "");
-  fi.append(el("span", { text: `${S.projects.length} projects · file updated ${fmtWhen(S.lib.uploadedAt)}${who ? " by " + who : ""}` }));
-  if (S.mode === "local") fi.append(el("span", { class: "subtag", text: "Only on this device" }));
+  fi.append(el("span", { text: `${S.projects.length} projects · file uploaded ${fmtWhen(S.lib.uploadedAt)}` }));
+  if (S.mode === "local") fi.append(el("span", { class: "subtag", text: "Not saved" }));
 }
 
 function renderBanner() {
   const b = $("banner"); b.replaceChildren(); b.className = "banner"; b.hidden = true;
   if (S.mode === "local" && S.localReason) { b.hidden = false; b.classList.add("warn"); b.append(el("span", null, S.localReason)); return; }
   if (S.mode === "loading" && S.slow) { b.hidden = false; b.classList.add("warn"); b.append("Saved project data can't be reached yet. It will appear when the connection returns."); return; }
-  if (S.mode === "shared" && S.projects.length && sample && S.canWriteBriefs && !S.ai.busy) {
+  if (S.mode === "saved" && S.projects.length && sample && S.canWrite && !S.ai.busy) {
     const missing = S.projects.filter(p => { const br = S.briefs[p.id]; return !br || br.hash !== p.fullHash; });
     if (missing.length) {
       b.hidden = false;
@@ -774,7 +770,7 @@ function renderDetail() {
 
   const tools = el("div", { class: "dtools" });
   if (sample) tools.append(el("button", { class: "btn", type: "button", onclick: () => openAsk("project") }, ICON_SPARK(), "Ask Claude about this project"));
-  if (sample && (S.canWriteBriefs || S.mode === "local")) tools.append(el("button", { class: "btn", type: "button", disabled: S.ai.busy || null, text: b ? "Refresh summary" : "Summarize with Claude", onclick: () => runBriefs([p]) }));
+  if (sample && (S.canWrite)) tools.append(el("button", { class: "btn", type: "button", disabled: S.ai.busy || null, text: b ? "Refresh summary" : "Summarize with Claude", onclick: () => runBriefs([p]) }));
   tools.append(el("button", { class: "btn", type: "button", text: "Copy project text", onclick: () => copyText(projectText(p, true)) }));
   d.append(tools);
 
@@ -791,7 +787,7 @@ function renderDetail() {
       el("p", null, hlText(str(b.summary, 800), terms)), dl));
   } else {
     d.append(el("section", { class: "brief placeholder" }, sample
-      ? (S.canWriteBriefs || S.mode === "local" ? "No Claude summary yet. Use “Summarize with Claude” for the current status, next step and who it's waiting on." : "No Claude summary yet. Someone with edit access can create one.")
+      ? (S.canWrite ? "No Claude summary yet. Use “Summarize with Claude” for the current status, next step and who it's waiting on." : "No Claude summary yet. Someone with edit access can create one.")
       : "Claude summaries show here when the page is opened in Claude."));
   }
 
@@ -819,9 +815,8 @@ function renderDetail() {
     for (const a of p.app) {
       const u = a.u;
       const li = el("li", { class: ["lvl0 app", u.kind === "status" ? "statusevt" : "", dim(a) ? "dim" : ""].join(" ") });
-      const meta = el("div", { class: "lmeta" }, a.date ? el("span", { class: "datetag", text: a.date.label }) : null, el("span", { text: `Added by ${nameOf(u.by)}` }));
-      const mine = (u.by && u.by === S.myId) || S.canPublish || S.mode === "local";
-      if (mine && u.id && S.canWrite) {
+      const meta = el("div", { class: "lmeta" }, a.date ? el("span", { class: "datetag", text: a.date.label }) : null, u.kind === "status" ? el("span", { text: "Status change" }) : null);
+      if (u.id && S.canWrite) {
         const confirming = S.ui.confirmDel === u.id;
         meta.append(el("button", { class: "btn ghost small", type: "button", text: confirming ? "Confirm delete" : "Delete",
           onclick: () => confirming ? deleteUpdate(u) : (S.ui.confirmDel = u.id, renderDetail()) }));
@@ -857,10 +852,10 @@ function statusBox(p, off) {
   }
   box.append(el("div", { class: "eyebrow", text: "Status" }), seg);
   let who;
-  if (off.manual) who = `Set by ${nameOf(off.by)}${off.at ? " on " + fmtDay(off.at) : ""}.`;
+  if (off.manual) who = off.at ? `Set on ${fmtDay(off.at)}.` : "Set by you.";
   else if (off.fromClaude) who = "Suggested by Claude from the log." + (S.canWrite ? " Choose a status to confirm or change it." : "");
   else who = "No status set yet." + (S.canWrite ? " Choose one above." : "");
-  if (!S.canWrite) who += " You need edit access to change it.";
+  if (!S.canWrite) who += " Changes can't be saved in this view.";
   box.append(el("p", { class: "note", style: "margin:0", text: who }));
 
   if (S.ui.completeFor === p.id) {
@@ -876,7 +871,7 @@ function statusBox(p, off) {
   } else if (S.ui.cancelFor === p.id) {
     const ta = el("textarea", { id: "cancelReason", maxlength: "1000", placeholder: "For example: Funding was denied for this year." });
     ta.value = S.ui.cancelDraft || "";
-    const err = el("p", { class: "err", hidden: true, text: "Enter a reason so the team knows why it was cancelled." });
+    const err = el("p", { class: "err", hidden: true, text: "Enter the reason it was cancelled." });
     box.append(el("form", { style: "display:flex;flex-direction:column;gap:8px", onsubmit: (e) => {
       e.preventDefault(); const r = ta.value.trim();
       if (!r) { err.hidden = false; ta.focus(); return; }
@@ -940,7 +935,7 @@ function addUpdateForm(p) {
     el("div", { class: "eyebrow", text: "Add an update" }),
     el("label", { class: "field", for: "updText" }, el("span", { class: "sr", text: "Update" }), ta),
     el("div", { class: "formrow" }, el("label", { class: "field date", for: "updDate" }, "Date", date), btn,
-      el("span", { class: "note", text: S.mode === "local" ? "Kept on this device only." : "Saved for everyone. Claude refreshes the summary." })),
+      el("span", { class: "note", text: S.mode === "local" ? "Not saved; this file is open without saving." : "Saved. Claude refreshes the summary." })),
     err);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
   return form;
@@ -950,11 +945,11 @@ function addUpdateForm(p) {
    Writes: updates and status
    ============================================================ */
 async function addUpdate(p, text, dateIso, kind) {
-  const rec = { projectId: p.id, t: text, date: dateIso, by: S.myId || null, at: new Date().toISOString() };
+  const rec = { projectId: p.id, t: text, date: dateIso, at: new Date().toISOString() };
   if (kind) rec.kind = kind;
-  if (S.mode === "shared" && db) {
+  if (S.mode === "saved" && refs) {
     try {
-      const ref = await db.collection("updates").add(rec);
+      const ref = await refs.updates.add(rec);
       if (!S.appUpdates.some(u => u.id === ref.id)) S.appUpdates = [...S.appUpdates, { id: ref.id, ...rec }];
     } catch (e) { if (e?.code === "invalid_argument") { S.canWrite = false; renderDetail(); } return false; }
   } else {
@@ -966,18 +961,18 @@ async function addUpdate(p, text, dateIso, kind) {
 }
 async function deleteUpdate(u) {
   S.ui.confirmDel = null;
-  if (S.mode === "shared" && db) {
-    try { await db.doc("updates/" + u.id).delete(); } catch { toast("The update couldn't be deleted."); return; }
+  if (S.mode === "saved" && refs) {
+    try { await refs.updates.doc(u.id).delete(); } catch { toast("The update couldn't be deleted."); return; }
   }
   S.appUpdates = S.appUpdates.filter(x => x.id !== u.id);
   derive(); renderAll(); toast("Update deleted");
 }
 async function setStatus(p, state, reason, date) {
   const completionDate = state === "cancelled" ? "" : state === "complete" ? (okDate(date) || localISO()) : okDate(date);
-  const rec = { state, reason: state === "cancelled" ? reason.slice(0, 1000) : "", completionDate, by: S.myId || null, at: new Date().toISOString() };
+  const rec = { state, reason: state === "cancelled" ? reason.slice(0, 1000) : "", completionDate, at: new Date().toISOString() };
   S.ui.saving = true; renderDetail();
   try {
-    if (S.mode === "shared" && db) await db.doc("status/" + p.id).set(rec);
+    if (S.mode === "saved" && refs) await refs.statuses.set({ ...S.statuses, [p.id]: rec });
     S.statuses = { ...S.statuses, [p.id]: rec };
     S.ui.cancelFor = null; S.ui.cancelDraft = ""; S.ui.completeFor = null; delete S.ui.dateDraft[p.id];
     toast(`Marked as ${stateLabel(state)}`);
@@ -993,10 +988,10 @@ async function setStatus(p, state, reason, date) {
   renderAll();
 }
 async function setCompletionDate(p, off, iso) {
-  const rec = { state: off.state, reason: off.state === "cancelled" ? off.reason : "", completionDate: iso, by: S.myId || null, at: new Date().toISOString() };
+  const rec = { state: off.state, reason: off.state === "cancelled" ? off.reason : "", completionDate: iso, at: new Date().toISOString() };
   S.ui.saving = true; renderDetail();
   try {
-    if (S.mode === "shared" && db) await db.doc("status/" + p.id).set(rec);
+    if (S.mode === "saved" && refs) await refs.statuses.set({ ...S.statuses, [p.id]: rec });
     S.statuses = { ...S.statuses, [p.id]: rec };
     delete S.ui.dateDraft[p.id];
     toast(iso ? "Date saved" : "Date cleared");
@@ -1012,7 +1007,7 @@ async function setCompletionDate(p, off, iso) {
 }
 let refreshTimer = null; const refreshIds = new Set();
 function refreshSoon(id) {
-  if (!sample || !(S.canWriteBriefs || S.mode === "local")) return;
+  if (!sample || !(S.canWrite)) return;
   refreshIds.add(id); clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     if (S.ai.busy) { refreshTimer = setTimeout(() => refreshSoon(id), 4000); return; }
@@ -1060,9 +1055,10 @@ function renderOverview(d) {
 
   // The full list, grouped by status (respects the search and filters on the left).
   const { list } = results();
-  const tools = el("div", { class: "grouptools" },
-    el("button", { class: "btn", type: "button", text: "Copy list", onclick: () => copyText(statusListText(list)) }));
-  if (downloads) tools.append(el("button", { class: "btn", type: "button", text: "Download Word file", onclick: exportWord }));
+  const tools = el("div", { class: "grouptools" });
+  if (canSaveFiles()) tools.append(el("button", { class: "btn primary", type: "button", text: "Print list", onclick: openPrint }));
+  tools.append(el("button", { class: "btn", type: "button", text: "Copy list", onclick: () => copyText(statusListText(list)) }));
+  if (canSaveFiles()) tools.append(el("button", { class: "btn", type: "button", text: "Download Word file", onclick: exportWord }));
   w.append(tools);
   const order = S.state ? STATES.filter(s => s.key === S.state) : STATES;
   for (const s of order) {
@@ -1163,7 +1159,7 @@ function projectText(p, withBrief) {
 function logText(projects) {
   return projects.map(p => {
     const off = officialFor(p);
-    const st = off.manual ? `Status set by the team: ${statusSentence(off)}` : "";
+    const st = off.manual ? `Status set in the app: ${statusSentence(off)}` : "";
     return `## ${p.title}\n${st ? st + "\n" : ""}` + projectLines(p).join("\n");
   }).join("\n\n");
 }
@@ -1183,17 +1179,194 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = fals
 function setQuery(q) { S.q = q; $("q").value = q; select(null); renderList(); }
 function resetFilters() { S.q = ""; S.state = ""; S.person = ""; S.since = ""; $("q").value = ""; $("fPerson").value = ""; $("fSince").value = ""; renderChips(); renderList(); renderDetail(); }
 
+/** Saves a file: through Claude's download prompt, or a plain download when the page runs on its own. */
+function canSaveFiles() { return !!downloads || !window.claude; }
+async function saveFile(name, blob) {
+  if (downloads) return downloads.save({ filename: name, data: blob });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
 async function exportWord() {
-  if (!downloads || !S.projects.length) return;
+  if (!canSaveFiles() || !S.projects.length) return;
   try {
     const blob = await buildDocx(S.projects);
     const d = new Date();
-    const name = `Projects_${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}${String(d.getFullYear()).slice(-2)}.docx`;
-    await downloads.save({ filename: name, data: blob });
+    await saveFile(`Projects_${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}${String(d.getFullYear()).slice(-2)}.docx`, blob);
   } catch (e) {
-    if (e?.code && /declin|cancel|dismiss/i.test(e.code)) return;
+    if (e?.code === "declined") return;
     toast("The Word file couldn't be saved.");
   }
+}
+
+/* ============================================================
+   Printable project list (PDF, landscape, grouped by status)
+   ============================================================ */
+const PDF_LIBS = [
+  "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js",
+];
+let pdfLibs = null;
+function loadScript(src) { return new Promise((ok, fail) => { const t = document.createElement("script"); t.src = src; t.onload = ok; t.onerror = () => fail(new Error("load")); document.head.append(t); }); }
+function loadPdfLibs() {
+  if (!pdfLibs) pdfLibs = (async () => { for (const u of PDF_LIBS) await loadScript(u); if (!window.jspdf?.jsPDF) throw new Error("load"); })().catch(e => { pdfLibs = null; throw e; });
+  return pdfLibs;
+}
+/** The PDF's built-in fonts cover Latin-1 only, so swap typographic characters for plain ones. */
+const pdfText = (v) => String(v ?? "").replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"').replace(/[‐‑‒–—―−]/g, "-")
+  .replace(/…/g, "...").replace(/•/g, "-").replace(/✓/g, "").replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, "");
+function filterDescription() {
+  const parts = [];
+  if (S.q) parts.push(`search "${S.q}"`);
+  if (S.state) parts.push(stateLabel(S.state));
+  if (S.person) parts.push(`person: ${S.person}`);
+  if (S.since) parts.push({ 30: "active in last 30 days", 90: "active in last 90 days", ytd: "active this year", none: "no dates" }[S.since] || "");
+  return parts.filter(Boolean).join(", ");
+}
+function printRows(scope) {
+  if (scope === "filtered") return results().list;
+  const keep = { q: S.q, state: S.state, person: S.person, since: S.since };
+  Object.assign(S, { q: "", state: "", person: "", since: "" });
+  try { return results().list; } finally { Object.assign(S, keep); }
+}
+
+async function buildReportPdf(opts) {
+  await loadPdfLibs();
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: opts.paper === "a4" ? "a4" : "letter" });
+  if (typeof doc.autoTable !== "function") throw new Error("load");
+  doc.setProperties({ title: "Parma Lab Projects", subject: "Project status list" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40;
+  const C = { ink: [23, 33, 43], ink2: [74, 88, 102], ink3: [116, 129, 142], line: [210, 217, 222], head: [236, 241, 244], accent: [13, 95, 120],
+    progress: [34, 87, 168], complete: [31, 122, 74], cancelled: [163, 48, 42] };
+  const rows = printRows(opts.scope);
+  const counts = { progress: 0, complete: 0, cancelled: 0 };
+  for (const r of rows) counts[r.off.state]++;
+
+  // Title block
+  doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.setTextColor(...C.ink);
+  doc.text("Parma Lab Projects", M, M + 10);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...C.ink2);
+  doc.text(pdfText(`Printed ${todayLong()}  ·  ${rows.length} project${rows.length === 1 ? "" : "s"}: ${counts.progress} in progress, ${counts.complete} completed, ${counts.cancelled} cancelled`), M, M + 28);
+  const src = [S.lib ? `Source: ${S.lib.fileName || "project file"}, uploaded ${fmtDay(S.lib.uploadedAt)}` : "", opts.scope === "filtered" && filterDescription() ? `Showing only: ${filterDescription()}` : ""].filter(Boolean).join("  ·  ");
+  doc.setFontSize(9); doc.setTextColor(...C.ink3);
+  if (src) doc.text(doc.splitTextToSize(pdfText(src), W - 2 * M), M, M + 43);
+  doc.setDrawColor(...C.accent); doc.setLineWidth(1.5); doc.line(M, M + 52, W - M, M + 52);
+  let y = M + 72;
+
+  const dateHead = { progress: "Target date", complete: "Completed", cancelled: "Cancelled" };
+  for (const s of STATES) {
+    const group = rows.filter(r => r.off.state === s.key);
+    if (!group.length) continue;
+    if (y > H - 120) { doc.addPage(); y = M + 6; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(...C[s.key]);
+    doc.text(`${s.label} (${group.length})`, M, y);
+    const overdue = new Set();
+    const body = group.map((r, i) => {
+      const { p, b, off } = r;
+      let date = "-";
+      if (off.state === "cancelled") date = off.manual && off.at ? fmtDate(localISO(new Date(off.at))) : "-";
+      else if (off.date) { date = fmtDate(off.date); if (off.state === "progress" && off.date < localISO()) { date += "\noverdue"; overdue.add(i); } }
+      const notes = [];
+      if (off.state === "cancelled") notes.push("Reason: " + (off.reason || "not recorded"));
+      else {
+        if (opts.summaries && b?.summary) notes.push(str(b.summary, 800));
+        if (off.state === "progress") {
+          const det = b ? briefDetail(b.status) : "";
+          if (b?.waitingOn) notes.push(`Waiting on: ${str(b.waitingOn, 300)}`); else if (det) notes.push(det + ".");
+          if (b?.nextStep) notes.push(`Next: ${str(b.nextStep, 500)}`);
+        }
+      }
+      return [pdfText(p.title), pdfText(date), p.lastDate ? fmtDate(p.lastDate) : "-", pdfText(notes.join("\n"))];
+    });
+    doc.autoTable({
+      startY: y + 8, margin: { left: M, right: M, top: M, bottom: 46 },
+      head: [["Project", dateHead[s.key], "Last update", "Notes"]], body,
+      theme: "grid", showHead: "everyPage", rowPageBreak: "avoid",
+      styles: { font: "helvetica", fontSize: 9, cellPadding: 5, textColor: C.ink, lineColor: C.line, lineWidth: 0.5, valign: "top", overflow: "linebreak" },
+      headStyles: { fillColor: C.head, textColor: C.ink2, fontStyle: "bold", fontSize: 8.5 },
+      columnStyles: { 0: { cellWidth: 190, fontStyle: "bold" }, 1: { cellWidth: 68 }, 2: { cellWidth: 62 }, 3: { cellWidth: "auto", textColor: C.ink2 } },
+      didParseCell: (d) => { if (d.section === "body" && d.column.index === 1 && overdue.has(d.row.index)) { d.cell.styles.textColor = C.cancelled; d.cell.styles.fontStyle = "bold"; } },
+    });
+    y = doc.lastAutoTable.finalY + 30;
+  }
+  if (!rows.length) { doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...C.ink2); doc.text("No projects match.", M, y); }
+
+  if (opts.logs && rows.length) {
+    doc.addPage(); y = M + 10;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(...C.ink); doc.text("Project logs", M, y); y += 22;
+    for (const r of rows) {
+      const { p, off } = r;
+      const entries = [...p.entries.map(e => [e.date ? e.date.label : "", e.t, e.l]), ...p.app.map(a => [a.date ? a.date.label : "", a.t + "  (added in app)", 0])];
+      if (y > H - 110) { doc.addPage(); y = M + 6; }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11.5); doc.setTextColor(...C.ink);
+      const t = doc.splitTextToSize(pdfText(p.title), W - 2 * M); doc.text(t, M, y); y += 13 * t.length;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...C[off.state]);
+      const st = doc.splitTextToSize(pdfText(statusSentence(off)), W - 2 * M); doc.text(st, M, y); y += 11 * st.length;
+      doc.autoTable({
+        startY: y, margin: { left: M, right: M, top: M, bottom: 46 },
+        body: entries.length ? entries.map(e => [e[0], pdfText(e[1])]) : [["", "No entries."]],
+        theme: "plain",
+        styles: { font: "helvetica", fontSize: 8.5, cellPadding: { top: 2, bottom: 2, left: 4, right: 4 }, textColor: C.ink, overflow: "linebreak", valign: "top" },
+        columnStyles: { 0: { cellWidth: 52, textColor: C.ink3 }, 1: { cellWidth: "auto" } },
+        didParseCell: (d) => { const l = entries[d.row.index]?.[2]; if (d.section === "body" && d.column.index === 1 && l) d.cell.styles.cellPadding = { top: 2, bottom: 2, left: 4 + l * 16, right: 4 }; },
+      });
+      y = doc.lastAutoTable.finalY + 18;
+    }
+  }
+
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...C.ink3);
+    doc.text(pdfText(`Parma Lab Projects  ·  printed ${todayLong()}`), M, H - 24);
+    doc.text(`Page ${i} of ${n}`, W - M, H - 24, { align: "right" });
+  }
+  return doc.output("blob");
+}
+
+function openPrint() {
+  openDrawer("Print project list", "print");
+  const body = $("drawerBody"), foot = $("drawerFoot"); foot.hidden = false;
+  const o = S.printOpts;
+  const filtered = !!(S.q || S.state || S.person || S.since);
+  if (!filtered) o.scope = "all";
+  const radio = (name, value, label, extra) => el("label", { class: "opt" },
+    el("input", { type: "radio", name, value, checked: o[name] === value || null, onchange: () => { o[name] = value; } }), label, extra || null);
+  const check = (key, label) => el("label", { class: "opt" },
+    el("input", { type: "checkbox", id: "print-" + key, checked: o[key] || null, onchange: (e) => { o[key] = e.target.checked; } }), label);
+  body.append(el("p", { style: "margin:0", text: "Makes a PDF of the project list to open and print. Projects are grouped into In progress, Completed and Cancelled, with completion and target dates, cancellation reasons and next steps. Pages are landscape and numbered." }));
+  if (filtered) body.append(el("fieldset", { class: "opts" }, el("legend", { text: "Projects" }),
+    radio("scope", "all", `All projects (${S.projects.length})`),
+    radio("scope", "filtered", `Only the ${results().list.length} matching: ${filterDescription()}`)));
+  const inc = el("fieldset", { class: "opts" }, el("legend", { text: "Include" }));
+  if (Object.keys(S.briefs).length) inc.append(check("summaries", "Claude's short summary of each project"));
+  inc.append(check("logs", "Each project's full log, after the list (adds pages)"));
+  body.append(inc);
+  const paper = el("select", { id: "printPaper", onchange: (e) => { o.paper = e.target.value; } },
+    el("option", { value: "letter", text: "US Letter" }), el("option", { value: "a4", text: "A4" }));
+  paper.value = o.paper;
+  body.append(el("fieldset", { class: "opts" }, el("legend", { text: "Paper" }), paper));
+  const err = el("p", { class: "err", hidden: true });
+  const btn = el("button", { class: "btn primary", type: "button", id: "btnMakePdf", text: "Download PDF to print" });
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = "Making the PDF…"; err.hidden = true;
+    try {
+      const blob = await buildReportPdf(o);
+      await saveFile(`Parma_Projects_${localISO()}.pdf`, blob);
+      closeDrawer(); toast("PDF saved. Open it and print.");
+    } catch (e) {
+      if (e?.code === "declined") { /* the viewer chose not to save */ }
+      else {
+        err.hidden = false;
+        err.textContent = ["unavailable", "host_unavailable", "not_granted", "capability_disabled"].includes(e?.code)
+          ? "This view can't save files. Open the page in a browser on a computer to print the list."
+          : e?.code === "rate_limited" ? "A save is already waiting for your answer. Finish that one, then try again."
+          : "The PDF couldn't be made. Check your connection and try again.";
+      }
+    } finally { if (drawerKind === "print") { btn.disabled = false; btn.textContent = "Download PDF to print"; } }
+  };
+  foot.append(el("div", { class: "formrow" }, btn, el("button", { class: "btn ghost", type: "button", text: "Cancel", onclick: closeDrawer })), err);
 }
 
 /* ============================================================
@@ -1265,8 +1438,8 @@ async function askClaude(q) {
   const projects = chatScopeProjects();
   const one = projects.length === 1 && S.chat.scope !== "all";
   const rules = [
-    `You answer questions about a test lab team's running project log (a Word file named "${S.lib?.fileName || "project file"}", last uploaded ${S.lib ? fmtWhen(S.lib.uploadedAt) : "recently"}, plus updates the team added in an app). Today is ${todayLong()}.`,
-    "Use only the log below. Entries under a project are not always in date order; dates are written m/d/yy, usually at the end of an entry. Lines marked (added in app) are the newest updates. A \"Status set by the team\" line is authoritative.",
+    `You answer questions about a test lab team's running project log (a Word file named "${S.lib?.fileName || "project file"}", last uploaded ${S.lib ? fmtWhen(S.lib.uploadedAt) : "recently"}, plus updates added in an app). Today is ${todayLong()}.`,
+    "Use only the log below. Entries under a project are not always in date order; dates are written m/d/yy, usually at the end of an entry. Lines marked (added in app) are the newest updates. A \"Status set in the app\" line is authoritative.",
     "When you name a project, write its exact title in double square brackets, for example [[Test stand upgrade]], so the app can link to it.",
     "Be concise and practical. Use short paragraphs or bullet lists that start with \"- \". Use **bold** sparingly. If the log does not say, say so plainly.",
     one ? "The question is about this one project." : `The log has ${projects.length} projects.`,
@@ -1306,15 +1479,15 @@ async function runBriefs(projects, opts = {}) {
       setPill(projects.length === 1 ? "Claude is updating the summary" : `Claude is summarizing ${done + 1}–${done + part.length} of ${projects.length}`);
       const prompt = [
         `You help a test lab team understand their running project log. Today is ${todayLong()}.`,
-        "Below are projects from the log. Each has an id, a title and its log entries in file order, then any newer updates the team added in an app (marked \"added in app\"). Entries are NOT always in date order; dates are written m/d/yy. Indented entries are details of the entry above. A \"Status set by the team\" line is authoritative.",
+        "Below are projects from the log. Each has an id, a title and its log entries in file order, then any newer updates added in the app (marked \"added in app\"). Entries are NOT always in date order; dates are written m/d/yy. Indented entries are details of the entry above. A \"Status set in the app\" line is authoritative.",
         "",
         "For EACH project return one object:",
         '{"id": "<id as given>", "status": "Complete" | "In progress" | "Waiting" | "On hold" | "Not started" | "Cancelled", "summary": "<at most 2 sentences on where it stands now>", "nextStep": "<the next concrete action, or empty string>", "waitingOn": "<who or what it is waiting on, or empty string>", "cancelReason": "<if Cancelled: one sentence on why, else empty string>", "people": ["<first and last names of people named in the entries, as written>"], "tags": ["<2 to 4 short topic keywords, e.g. vendor names, equipment, part numbers>"]}',
         "",
-        "Use \"Waiting\" when progress depends on someone else (a vendor, an approval, parts, IT, another department). Use \"Complete\" only if the log says the work is done. Use \"Cancelled\" if the work was dropped, abandoned or closed without being finished, and say why in cancelReason. Use \"On hold\" if it was paused or deferred. If the team set a status, use it. Base everything only on the entries.",
+        "Use \"Waiting\" when progress depends on someone else (a vendor, an approval, parts, IT, another department). Use \"Complete\" only if the log says the work is done. Use \"Cancelled\" if the work was dropped, abandoned or closed without being finished, and say why in cancelReason. Use \"On hold\" if it was paused or deferred. If a status was set in the app, use it. Base everything only on the entries.",
         "Reply with only a JSON array with one object per project.",
         "",
-        part.map(p => `### id: ${p.id}\nTitle: ${p.title}\n` + (() => { const off = officialFor(p); return off.manual ? `Status set by the team: ${statusSentence(off)}\n` : ""; })()
+        part.map(p => `### id: ${p.id}\nTitle: ${p.title}\n` + (() => { const off = officialFor(p); return off.manual ? `Status set in the app: ${statusSentence(off)}\n` : ""; })()
           + ((p.entries.length || p.app.length) ? projectLines(p).join("\n") : "(no entries)")).join("\n\n"),
       ].join("\n");
       let arr;
@@ -1334,8 +1507,8 @@ async function runBriefs(projects, opts = {}) {
           generatedAt: new Date().toISOString(),
         };
         S.briefs = { ...S.briefs, [p.id]: rec };
-        if (S.mode === "shared" && db) { try { await db.doc("briefs/" + p.id).set(rec); } catch (e) { if (e?.code === "invalid_argument") S.canWriteBriefs = false; } }
       }
+      if (S.mode === "saved" && refs) { try { await refs.briefs.set(S.briefs); } catch (e) { if (e?.code === "invalid_argument") S.canWrite = false; } }
       done += part.length;
       renderChips(); renderPeople(); renderList(); renderDetail();
     }
@@ -1347,7 +1520,7 @@ async function runBriefs(projects, opts = {}) {
   }
 }
 
-async function runChangeSummary(versionId, lib) {
+async function runChangeSummary(lib) {
   if (!sample) return;
   const ch = lib.changes; if (!ch) return;
   const byId = new Map(lib.projects.map(p => [p.id, p]));
@@ -1361,12 +1534,11 @@ async function runChangeSummary(versionId, lib) {
     const { text } = await sample([
       `A new version of a test lab team's project log was uploaded. Today is ${todayLong()}.`,
       "Below are only the entries that are new compared with the previous version, grouped by project, plus projects added or removed.",
-      "Write 3 to 7 short bullet points (each starting with \"- \") telling the team what changed and anything that needs attention. Put project titles in double square brackets exactly as written, like [[Test stand upgrade]]. No preamble, no closing line.",
+      "Write 3 to 7 short bullet points (each starting with \"- \") saying what changed and anything that needs attention. Put project titles in double square brackets exactly as written, like [[Test stand upgrade]]. No preamble, no closing line.",
       "", parts.join("\n\n").slice(0, 120000),
     ].join("\n"));
-    if (S.mode === "shared" && db) {
-      await db.doc("library/current").update({ changeSummary: text }).catch(() => {});
-      await db.doc("versionIndex/" + versionId).update({ changeSummary: text }).catch(() => {});
+    if (S.mode === "saved" && refs) {
+      await refs.library.update({ changeSummary: text }).catch(() => {});
     } else if (S.lib) { S.lib = { ...S.lib, changeSummary: text }; renderDetail(); }
   } catch (e) { if (e?.code !== "cancelled") toast(sampleError(e)); }
   finally { setPill(""); }
@@ -1388,8 +1560,7 @@ function dropZone() {
 function openUpload() {
   openDrawer("Upload new version", "upload");
   const body = $("drawerBody");
-  body.append(el("p", { style: "margin:0", text: "Choose the latest copy of the project log. You'll see what changed before anything is replaced. Updates and statuses added in this app are kept." }), dropZone());
-  if (S.mode === "shared" && !S.canPublish) body.append(el("p", { class: "note", text: "You can preview a file here. Only people with edit access can replace the shared version." }));
+  body.append(el("p", { style: "margin:0", text: "Choose the latest copy of the project log. You'll see what changed before anything is replaced. Updates, statuses and dates added in this app are kept." }), dropZone());
 }
 
 function diffProjects(oldList, newList) {
@@ -1442,92 +1613,40 @@ async function handleFile(file) {
   body.append(dv);
   foot.hidden = false; foot.replaceChildren();
   const err = el("p", { class: "err", hidden: true });
-  if (size > 240000) { err.hidden = false; err.textContent = "This file has more text than can be saved for everyone (about 240 KB). You can still view it on this device."; }
+  if (size > 240000) { err.hidden = false; err.textContent = "This file has more text than can be saved (about 240 KB). You can still open it without saving."; }
   const row = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" });
-  if (S.mode === "shared" && S.canPublish && size <= 240000) row.append(el("button", { class: "btn primary", type: "button", id: "btnPublish", text: "Replace for everyone", onclick: (e) => publishVersion(e.currentTarget, err) }));
-  row.append(el("button", { class: "btn", type: "button", text: S.mode === "shared" ? "Preview on this device only" : "Open on this device", onclick: () => useLocally(record) }));
+  const canSave = refs && S.canWrite && size <= 240000;
+  if (canSave) row.append(el("button", { class: "btn primary", type: "button", id: "btnPublish", text: S.lib ? "Replace current file" : "Save file", onclick: (e) => saveVersion(e.currentTarget, err) }));
+  else row.append(el("button", { class: "btn primary", type: "button", text: "Open without saving", onclick: () => useLocally(record) }));
   row.append(el("button", { class: "btn ghost", type: "button", text: "Cancel", onclick: closeDrawer }));
   foot.append(row, err);
-  if (S.mode === "shared" && S.canPublish) foot.append(el("p", { class: "note", style: "margin:0", text: "Replacing keeps the old version in Versions, so it can be restored. Claude then summarizes the projects that changed." }));
+  if (canSave && S.lib) foot.append(el("p", { class: "note", style: "margin:0", text: "The previous file is replaced. Claude then summarizes the projects that changed." }));
 }
 
 function useLocally(record) {
-  S.mode = "local"; unsubscribeAll();
-  S.localReason = db ? "You're previewing an uploaded file on this device only. Changes you make here aren't saved. Reload the page to go back to the shared version." : (S.localReason || "");
-  S.canWrite = true; S.canWriteBriefs = false;
-  setLibrary({ ...record, uploadedAt: new Date().toISOString(), uploadedBy: null, importedBy: "you" });
+  if (S.mode !== "local") { S.mode = "local"; unsubscribeAll(); S.localReason = "This file is open without saving. Reload the page to go back to your saved projects."; }
+  S.canWrite = true;
+  setLibrary({ ...record, uploadedAt: new Date().toISOString() });
   closeDrawer(); select(null); renderAll(); renderBanner();
   const stale = S.projects.filter(p => !S.briefs[p.id] || S.briefs[p.id].hash !== p.fullHash);
   if (sample && stale.length) runBriefs(stale);
 }
 
-async function publishVersion(btn, err) {
-  if (!pending || !db) return;
+async function saveVersion(btn, err) {
+  if (!pending || !refs) return;
   btn.disabled = true; btn.textContent = "Saving…"; err.hidden = true;
-  const versionId = "v" + Date.now().toString(36);
-  const rec = { ...pending, versionId, uploadedAt: new Date().toISOString(), uploadedBy: S.myId || null, changeSummary: "" };
-  try {
-    await db.doc("versions/" + versionId).set(rec);
-    await db.doc("versionIndex/" + versionId).set({ versionId, fileName: rec.fileName, uploadedAt: rec.uploadedAt, uploadedBy: rec.uploadedBy, projectCount: rec.projectCount, entryCount: rec.entryCount,
-      added: rec.changes?.added.length || 0, removed: rec.changes?.removed.length || 0, updated: Object.keys(rec.changes?.updated || {}).length });
-    await db.doc("library/current").set(rec);
-  } catch (e) {
-    btn.disabled = false; btn.textContent = "Replace for everyone"; err.hidden = false;
-    err.textContent = e?.code === "quota_exceeded" ? "Storage is full. Delete old versions in Versions, then try again."
-      : e?.code === "invalid_argument" ? "You don't have permission to replace the shared file, or it is too large to save." : "The file couldn't be saved. Check your connection and try again.";
+  const rec = { ...pending, uploadedAt: new Date().toISOString(), changeSummary: "" };
+  try { await refs.library.set(rec); }
+  catch (e) {
+    btn.disabled = false; btn.textContent = S.lib ? "Replace current file" : "Save file"; err.hidden = false;
+    err.textContent = e?.code === "quota_exceeded" ? "Storage is full, so the file couldn't be saved."
+      : e?.code === "invalid_argument" ? "This view can't save files, or the file is too large to save." : "The file couldn't be saved. Check your connection and try again.";
     return;
   }
-  pending = null; closeDrawer(); toast("New version published");
+  pending = null; closeDrawer(); toast(S.lib ? "File replaced" : "File saved");
   setLibrary(rec); select(null); renderAll();
-  pruneVersions().catch(() => {});
   const changed = S.projects.filter(p => !S.briefs[p.id] || S.briefs[p.id].hash !== p.fullHash);
-  if (sample) { await runBriefs(changed); await runChangeSummary(versionId, rec); }
-}
-async function pruneVersions() {
-  const KEEP = 15;
-  const snap = await db.collection("versionIndex").orderBy("uploadedAt", "desc").get();
-  for (const d of snap.docs.slice(KEEP)) { await db.doc("versions/" + d.id).delete(); await db.doc("versionIndex/" + d.id).delete(); }
-}
-
-/* ============================================================
-   Version history
-   ============================================================ */
-async function openHistory() {
-  openDrawer("Versions", "history");
-  const body = $("drawerBody");
-  body.append(el("p", { class: "note", text: "Loading versions…" }));
-  let snap;
-  try { snap = await db.collection("versionIndex").orderBy("uploadedAt", "desc").limit(30).get(); }
-  catch { body.replaceChildren(el("p", { class: "err", text: "Versions couldn't be loaded. Try again in a moment." })); return; }
-  if (drawerKind !== "history") return;
-  await ensureNames(snap.docs.map(d => d.data().uploadedBy).filter(Boolean));
-  body.replaceChildren(el("p", { style: "margin:0", text: "Each upload of the Word file is kept here. Restoring makes an older file the current version for everyone. Updates and statuses added in the app are not affected." }));
-  const ul = el("ul", { class: "hist" });
-  for (const d of snap.docs) {
-    const v = d.data(); const isCur = v.versionId === S.lib?.versionId;
-    const who = v.uploadedBy ? nameOf(v.uploadedBy) : str(v.importedBy, 40);
-    const actions = el("div");
-    if (isCur) actions.append(el("span", { class: "status s-complete", text: "Current" }));
-    else if (S.canPublish) {
-      const b = el("button", { class: "btn", type: "button", text: "Restore" });
-      b.onclick = async () => {
-        if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirm restore"; b.classList.add("primary"); return; }
-        b.disabled = true; b.textContent = "Restoring…";
-        try {
-          const full = await db.doc("versions/" + v.versionId).get();
-          if (!full.exists) throw new Error();
-          const rec = { ...full.data(), changes: diffProjects(S.lib?.projects, full.data().projects), changeSummary: "" };
-          await db.doc("library/current").set(rec);
-          closeDrawer(); toast("Version restored"); setLibrary(rec); select(null); renderAll();
-        } catch { b.disabled = false; b.textContent = "Restore"; toast("That version couldn't be restored."); }
-      };
-      actions.append(b);
-    }
-    ul.append(el("li", null, el("div", null, el("div", { class: "mono", style: "font-size:13px;overflow-wrap:anywhere", text: str(v.fileName, 200) }),
-      el("div", { class: "when", text: `${fmtWhen(v.uploadedAt)}${who ? " · " + who : ""} · ${v.projectCount} projects` + (v.updated || v.added || v.removed ? ` · ${v.updated || 0} updated, ${v.added || 0} new, ${v.removed || 0} removed` : "") })), actions));
-  }
-  if (!snap.docs.length) ul.append(el("li", { class: "note", text: "No versions saved yet." }));
-  body.append(ul);
+  if (sample) { await runBriefs(changed); await runChangeSummary(rec); }
 }
 
 /* ============================================================
@@ -1539,37 +1658,37 @@ function unsubscribeAll() { unsubs.forEach(u => { try { u(); } catch {} }); unsu
 async function start() {
   renderAll();
   const api = window.claude;
-  if (!api || typeof api.use !== "function") { goLocal("Open this page in Claude to share uploads with your team and use Claude's summaries. You can still upload the file, search it and try out updates here; nothing is saved."); return; }
+  if (!api || typeof api.use !== "function") { goLocal("Open this page in Claude to save your projects and use Claude's summaries. You can still upload the file, search it and try out updates here; nothing is saved."); return; }
   [db, user, sample, downloads] = await Promise.all(["db", "user", "sample", "downloads"].map(n => api.use(n).catch(() => null)));
-  if (!db) { goLocal("Sign in to Claude to see the team's shared project file. You can still upload a copy and search it on this device; nothing is saved."); return; }
   try { S.myId = (await user?.id()) || null; } catch { S.myId = null; }
-  try { S.canPublish = !!(await user?.canEdit()); } catch { S.canPublish = false; }
-  try { const w = await user?.can("data.write"); S.canWrite = S.canWriteBriefs = w !== false; } catch { S.canWrite = S.canWriteBriefs = true; }
-  $("btnUpload").replaceChildren(svgIcon("M12 16V4M6 10l6-6 6 6M4 20h16"), S.canPublish ? "Upload new version" : "Preview a file");
+  if (!db || !S.myId) { goLocal("Sign in to Claude to save your projects. You can still upload the file and search it here; nothing is saved."); return; }
+  try { S.canWrite = (await user?.can("data.write")) !== false; } catch { S.canWrite = true; }
+  // Everything is kept in this person's private space; nobody else can see or change it.
+  const base = "data/users/" + S.myId;
+  refs = { library: db.doc(base + "/library"), statuses: db.doc(base + "/statuses"), briefs: db.doc(base + "/briefs"), updates: db.doc(base + "/workspace").collection("updates") };
 
   const timer = setTimeout(() => { if (S.mode === "loading") { S.slow = true; renderBanner(); } }, 10000);
-  unsubs.push(db.doc("library/current").onSnapshot((snap) => {
+  unsubs.push(refs.library.onSnapshot((snap) => {
     if (!snap.metadata.fromCache) { clearTimeout(timer); S.slow = false; }
     if (S.mode === "local") return;
-    if (snap.exists) { S.mode = "shared"; setLibrary(snap.data()); ensureNames([S.lib.uploadedBy]); }
+    if (snap.exists) { S.mode = "saved"; setLibrary(snap.data()); }
     else if (!snap.metadata.fromCache) { S.mode = "empty"; setLibrary(null); }
     applyHash(); renderAll(); renderBanner();
   }, () => { clearTimeout(timer); if (S.mode === "loading") { S.mode = "empty"; renderAll(); renderBanner(); } }));
-  unsubs.push(db.collection("briefs").onSnapshot((snap) => {
+  unsubs.push(refs.briefs.onSnapshot((snap) => {
     if (S.mode === "local") return;
-    const m = {}; for (const d of snap.docs) m[d.id] = d.data();
-    S.briefs = m; renderChips(); renderPeople(); renderList(); renderDetail(); renderBanner();
+    S.briefs = snap.exists ? { ...snap.data() } : {};
+    derive(); renderChips(); renderPeople(); renderList(); renderDetail(); renderBanner();
   }, () => {}));
-  unsubs.push(db.collection("status").onSnapshot((snap) => {
+  unsubs.push(refs.statuses.onSnapshot((snap) => {
     if (S.mode === "local") return;
-    const m = {}; for (const d of snap.docs) m[d.id] = d.data();
-    S.statuses = m; ensureNames(Object.values(m).map(s => s.by)); renderChips(); renderList(); renderDetail();
+    S.statuses = snap.exists ? { ...snap.data() } : {};
+    renderChips(); renderList(); renderDetail();
   }, () => {}));
-  unsubs.push(db.collection("updates").onSnapshot((snap) => {
+  unsubs.push(refs.updates.onSnapshot((snap) => {
     if (S.mode === "local") return;
-    S.appUpdates = snap.docs.map(d => { const x = d.data(); return { id: d.id, projectId: str(x.projectId, 200), t: str(x.t, 2000), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : "", by: x.by || null, at: str(x.at, 40), kind: x.kind === "status" ? "status" : undefined }; })
+    S.appUpdates = snap.docs.map(d => { const x = d.data(); return { id: d.id, projectId: str(x.projectId, 200), t: str(x.t, 2000), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : "", at: str(x.at, 40), kind: x.kind === "status" ? "status" : undefined }; })
       .filter(u => u.projectId && u.t);
-    ensureNames(S.appUpdates.map(u => u.by));
     derive(); renderList(); renderDetail(); renderBanner();
   }, () => {}));
 }
@@ -1589,7 +1708,7 @@ $("fSort").addEventListener("change", (e) => { S.sort = e.target.value; renderLi
 $("resetFilters").addEventListener("click", resetFilters);
 $("showAll").addEventListener("click", () => select(null));
 $("btnUpload").addEventListener("click", openUpload);
-$("btnHistory").addEventListener("click", openHistory);
+$("btnPrint").addEventListener("click", openPrint);
 $("btnExport").addEventListener("click", exportWord);
 $("btnAsk").addEventListener("click", () => openAsk(S.selected ? "project" : "all"));
 $("drawerClose").addEventListener("click", closeDrawer);

@@ -32,6 +32,8 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.route(/cdnjs\.cloudflare\.com.*jszip/, (r) => r.fulfill({ path: JSZIP, contentType: "application/javascript" }));
   await page.route(/fonts\.g/, (r) => r.abort());
+  await page.route(/cdn\.jsdelivr\.net\/npm\/jspdf@/, (r) => r.fulfill({ path: path.join(ROOT, "node_modules/jspdf/dist/jspdf.umd.min.js"), contentType: "application/javascript" }));
+  await page.route(/cdn\.jsdelivr\.net\/npm\/jspdf-autotable@/, (r) => r.fulfill({ path: path.join(ROOT, "node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js"), contentType: "application/javascript" }));
   await page.goto("file://" + path.join(tmp, "index.html"));
 
   // 1. Word export -> parse round trip.
@@ -52,7 +54,7 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   // 2. Open the file in the app (local mode, no Claude runtime).
   await page.setInputFiles("#fileInput", docx);
   await page.waitForSelector("#drawerFoot button");
-  await page.click("text=Open on this device");
+  await page.click("text=Open without saving");
   check((await page.textContent("#count")).includes("3 projects"), "list shows 3 projects");
 
   // 3. Add an update to a project.
@@ -101,7 +103,7 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   await page.click("#list .item >> nth=2");
   await page.click(".seg button.k-cancelled");
   await page.click("text=Mark as cancelled");
-  check(await page.isVisible("text=Enter a reason"), "cancel without a reason is refused");
+  check(await page.isVisible("text=Enter the reason"), "cancel without a reason is refused");
   await page.fill("#cancelReason", "Not enough people signed up.");
   await page.click("text=Mark as cancelled");
   await page.waitForSelector(".reason");
@@ -120,6 +122,26 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   await page.selectOption("#fSort", "doc");
   await page.click('#statusChips button:has-text("Cancelled")');
   check((await page.textContent("#count")).includes("1 of 3"), "status filter works");
+
+  // 6b. Print the whole list as a PDF (with full logs), and read its text back.
+  await page.click('#statusChips button:has-text("All")');
+  await page.click("#btnPrint");
+  await page.check("#print-logs");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btnMakePdf")]);
+  const pdfPath = path.join(tmp, "list.pdf");
+  await dl.saveAs(pdfPath);
+  const head = fs.readFileSync(pdfPath).subarray(0, 5).toString();
+  check(head === "%PDF-", "print makes a PDF (" + dl.suggestedFilename() + ")");
+  let pdfTextOut = "";
+  try { pdfTextOut = require("child_process").execFileSync("pdftotext", ["-layout", pdfPath, "-"]).toString(); } catch { console.log("INFO  pdftotext not installed; skipping PDF text checks"); }
+  if (pdfTextOut) {
+    check(/In progress \(1\)[\s\S]*Completed \(1\)[\s\S]*Cancelled \(1\)/.test(pdfTextOut), "PDF groups projects by status");
+    check(pdfTextOut.includes("Not enough people signed up."), "PDF shows the cancellation reason");
+    check(pdfTextOut.includes("11/22/26") && pdfTextOut.includes("3/1/99"), "PDF shows completion and target dates");
+    check(pdfTextOut.includes("Project logs") && pdfTextOut.includes("Printer installed and tested"), "PDF includes full logs when asked");
+    check(pdfTextOut.includes("Clips & brackets <ordered>"), "PDF keeps special characters");
+    check(/Page 1 of \d/.test(pdfTextOut), "PDF pages are numbered");
+  }
 
   // 7. Search matches word starts only.
   await page.click('#statusChips button:has-text("All")');

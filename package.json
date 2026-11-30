@@ -6,6 +6,8 @@
     "test": "node tests/smoke.js"
   },
   "devDependencies": {
+    "jspdf": "^2.5.1",
+    "jspdf-autotable": "^3.8.2",
     "jszip": "^3.10.1",
     "playwright": "1.63.0"
   }
