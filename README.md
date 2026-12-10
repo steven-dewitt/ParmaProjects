@@ -4,19 +4,21 @@
 
 A browser app for the Parma lab's running project log (the Word file of projects and their bullet-point updates). It runs as a claude.ai artifact, so nobody installs anything.
 
-The app is **single-user**: everything you save is kept in your own private space. Anyone else who opens the link gets an empty app of their own and cannot see your file, statuses or updates.
+All data stays **on your computer**: the Word file you upload, project statuses, dates and updates are saved in your browser's storage (IndexedDB) after every change. Nothing is stored online. Each browser keeps its own copy, so use **Backup** to move projects to another computer or browser.
 
 ## What it does
 
-- **Search** every project by name or any word in its log: a person, vendor, part number or test stand. Matches are highlighted. Filter by status, person or recent activity.
-- **Status**: every project is shown as **In progress**, **Completed** or **Cancelled**. Cancelling a project requires a reason, which is shown on the project, in the list and in the printout. Until you set a status, the app shows Claude's suggestion from the log.
+- **Search** every project by name or any word in its log: a person, vendor, part number or test stand. Matches are highlighted. Filter by status or recent activity.
+- **Status**: every project is shown as **In progress**, **Completed** or **Cancelled**. Cancelling a project requires a reason, which is shown on the project, in the list and in the printout. Projects without a status count as In progress.
 - **Completion dates**: marking a project Completed asks for the date it was finished (today by default), and the date can be changed later. In-progress projects can have an optional target completion date; past dates are flagged as overdue. The list can be sorted by completion date.
-- **List all projects** grouped by status, with dates and the next step, what it's waiting on, or why it was cancelled. "Copy list" gives a plain-text status report.
-- **Print list**: makes a landscape PDF of every project (or only those matching your search and filters), grouped by status, with completion and target dates, overdue flags, cancellation reasons, next steps and, optionally, Claude's summaries and each project's full log. Pages are numbered. Open the PDF and print it. (Browsers don't allow printing directly from inside a claude.ai page, so the app makes a file instead.)
+- **Status lines in the Word file**: lines such as `Status set to Completed (completed 2/23/26).` or `Status set to Cancelled. Reason: ...` set the project's status when the file is uploaded (the upload preview lists them first). A status set in the app later than the line's date is kept. The app's Word export writes these lines, so an exported file round-trips.
+- **List all projects** grouped by status, with dates and each open project's latest entry or each cancelled project's reason. "Copy list" gives a plain-text status report.
+- **Print list**: makes a landscape PDF of every project (or only those matching your search and filters), grouped by status, with completion and target dates, overdue flags, cancellation reasons, each open project's latest entry and, optionally, each project's full log. Pages are numbered. Open the PDF and print it. (Browsers don't allow printing directly from inside a claude.ai page, so the app makes a file instead.)
 - **Add updates** to any project, with a date. Status and date changes are logged as updates too.
-- **Claude summaries**: Claude writes each project's status, next step, who it's waiting on, people and topics, and refreshes them in the background when updates are added or a new file is uploaded. **Ask Claude** answers questions about all projects or one project.
-- **Upload a new version** of the Word file. You see which projects changed before the file is replaced. Updates, statuses and dates added in the app are kept across uploads.
-- **Download Word file**: exports the log, including updates added in the app, in the same layout, so it can be uploaded again later.
+- **Upload a new version** of the Word file. You see which projects changed, and which statuses the file sets, before the file is replaced. Updates, statuses and dates added in the app are kept.
+- **Download Word file**: exports the log, including updates added in the app, in the same layout.
+- **Backup**: saves everything to a `.json` file in your files, and restores from one. The app reminds you when there are changes and no backup for a week. Browser storage is lost if the browser's site data is cleared, so keep a backup.
+- **Ask Claude** (only when the page is open in Claude): answers questions about the log. The text is sent to Claude to answer; nothing is saved online.
 
 ## Word file layout
 
@@ -31,20 +33,20 @@ Each project is a **bold top-level bullet** (or a heading). Its updates are bull
 
 ## Where the data lives
 
-Project data is **not** stored in this repository. It lives in the artifact's database on claude.ai, under each person's private path `data/users/<their id>/`:
+Project data is **not** stored in this repository or online. It lives in the browser on your computer, in an IndexedDB database named `parma-project-finder` with these entries:
 
-| Document | Contents |
+| Entry | Contents |
 | --- | --- |
 | `library` | The current Word file, parsed into projects |
 | `statuses` | Status per project, with completion or target date and cancellation reason |
-| `briefs` | Claude's summary per project |
-| `workspace/updates/*` | Updates added in the app, one document each |
+| `updates` | Updates added in the app |
+| `meta` | When data last changed and when the last backup file was saved |
 
-Opened outside claude.ai (for example from a local copy), the app still reads a Word file you choose and lets you try everything, but nothing is saved.
+Two open tabs of the app stay in step. If the browser won't keep data (some private windows), the app says so and asks you to save a backup file.
 
 ## Publishing changes
 
-The live app is a claude.ai artifact. After editing `project-finder.html`, republish it to the same artifact so the link and its data stay the same. The artifact declares these capabilities: `db` (default rules, which keep `data/users/<id>/` private to each person), `user` (to know whose data to load), `sample` (Claude) and `downloads` (Word and PDF files). The PDF libraries (jsPDF and jsPDF-AutoTable) are loaded from jsDelivr only when someone prints.
+The live app is a claude.ai artifact. After editing `project-finder.html`, republish it to the same artifact so the link and its data stay the same. The artifact declares two capabilities: `sample` (Ask Claude) and `downloads` (Word, PDF and backup files). It declares no database. The PDF libraries (jsPDF and jsPDF-AutoTable) are loaded from jsDelivr only when someone prints.
 
 ## Testing
 

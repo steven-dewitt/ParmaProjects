@@ -54,7 +54,8 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   // 2. Open the file in the app (local mode, no Claude runtime).
   await page.setInputFiles("#fileInput", docx);
   await page.waitForSelector("#drawerFoot button");
-  await page.click("text=Open without saving");
+  await page.click("#btnPublish");
+  await page.waitForFunction(() => document.getElementById("count").textContent.includes("projects"));
   check((await page.textContent("#count")).includes("3 projects"), "list shows 3 projects");
 
   // 3. Add an update to a project.
@@ -157,6 +158,50 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
   await page.setViewportSize({ width: 390, height: 844 });
   check(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, "no horizontal scroll at phone width");
   await page.screenshot({ path: path.join(tmp, "phone.png") });
+
+  // 10. Everything is kept in this browser: reload and check.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await page.waitForSelector("#list .item");
+  check((await page.textContent("#count")).includes("3 projects"), "projects are still there after reloading the page");
+  check((await page.textContent("#statusChips")).replace(/\s/g, "").includes("Completed1Cancelled1"), "statuses are still there after reloading");
+
+  // 11. Backup file: save, clear the browser's data, restore.
+  await page.click("#btnBackup");
+  const [bk] = await Promise.all([page.waitForEvent("download"), page.click("#btnSaveBackup")]);
+  const bkPath = path.join(tmp, "backup.json");
+  await bk.saveAs(bkPath);
+  const bkData = JSON.parse(fs.readFileSync(bkPath, "utf8"));
+  check(bkData.library.projects.length === 3 && Object.keys(bkData.statuses).length === 3 && bkData.updates.length === 8, "backup file has the projects, 3 statuses and 8 updates");
+  await page.evaluate(() => store.clear());
+  await page.reload();
+  await page.waitForSelector("text=Start with your project file");
+  await page.click("text=Restore from a backup file");
+  await page.setInputFiles("#restoreInput", bkPath);
+  await page.click("#btnRestore");
+  await page.waitForSelector("#list .item");
+  check((await page.textContent("#count")).includes("3 projects") && (await page.textContent("#detail")).includes("Not enough people signed up."), "restoring the backup brings everything back");
+  await page.reload();
+  await page.waitForSelector("#list .item");
+  check((await page.textContent("#count")).includes("3 projects"), "restored data is kept after reloading");
+
+  // 12. Status lines in an uploaded Word file set the status (export, clear statuses, upload the export).
+  const exported = await page.evaluate(async () => {
+    const blob = await buildDocx(S.projects); const bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s);
+  });
+  const expPath = path.join(tmp, "Exported.docx");
+  fs.writeFileSync(expPath, Buffer.from(exported, "base64"));
+  await page.evaluate(async () => { S.statuses = {}; await persist("statuses"); renderAll(); });
+  await page.setInputFiles("#fileInput", expPath);
+  await page.waitForSelector("#btnPublish");
+  check((await page.textContent("#drawerBody")).includes("Statuses set from the file (3)"), "upload preview lists the statuses found in the file");
+  await page.click("#btnPublish");
+  await page.waitForTimeout(150);
+  const groups2 = await page.$$eval(".group h3", (hs) => hs.map((h) => h.textContent));
+  check(groups2.join("|") === "In progress1|Completed1|Cancelled1", "statuses from the file: " + groups2.join(", "));
+  const ov = await page.textContent("#detail");
+  check(ov.includes("Completed 11/22/26") && ov.includes("Due 3/1/99") && ov.includes("Not enough people signed up."), "dates and reasons from the file are applied");
 
   if (realDocx) {
     const buf = fs.readFileSync(realDocx).toString("base64");
